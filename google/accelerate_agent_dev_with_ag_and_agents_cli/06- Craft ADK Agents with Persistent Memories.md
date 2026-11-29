@@ -690,10 +690,275 @@ root_agent = LlmAgent(
 
 When designing a multi-agent system, your session architecture dictates how your agents collaborate. Choose a shared history for tightly coupled tasks where agents need full visibility into the chronological conversation log, or opt for separate histories when agents should act as independent "black boxes" that communicate only through final outputs.
 
+### Examine the session object
+
+When a user starts interacting with your agent, the `SessionService` creates a `Session` object (`google.adk.sessions.Session`). This object acts as the container holding everything related to that one specific chat thread.
+
+To understand how this container is structured, here are its key properties:
+
+<div class="md-tabs">
+  <input type="radio" name="session-service-props" id="tab-session-service-props-1" checked>
+  <label for="tab-session-service-props-1">Identification (id, appName, userId)</label>
+  <input type="radio" name="session-service-props" id="tab-session-service-props-2">
+  <label for="tab-session-service-props-2">History (events)</label>
+  <input type="radio" name="session-service-props" id="tab-session-service-props-3">
+  <label for="tab-session-service-props-3">Session state (state)</label>
+  <input type="radio" name="session-service-props"
+  id="tab-session-service-prop-4">
+  <label for="tab-session-service-prop-4">Activity tracking (lastUpdateTime)</label>  
+  <div class="tab-panel">  
+    <p>Unique labels for the conversation.<br/>
+    <ul>
+    <li><code>id:</code> A unique identifier for this specific conversation thread, essential for retrieving it later. A <code>SessionService</code> object can handle multiple session(s). This field identifies which particular session object we are referring to. For example, <code>"test_id_modification"</code>.</li>
+    <li><code>app_name:</code> Identifies which agent application this conversation belongs to. For example, <code>"id_modifier_workflow"</code>.</li>
+    <li><code>userId:</code> Links the conversation to a particular user.</li></ul></p>
+  </div>
+  <div class="tab-panel">
+    <p>A chronological sequence of all interactions (Event objects – user messages, agent responses, tool actions) that have occurred within this specific thread).</p>
+  </div>
+  <div class="tab-panel">
+    <p>A place to store temporary data relevant only to this specific, ongoing conversation. This acts as a scratchpad for the agent during the interaction.</p>
+  </div>
+  <div class="tab-panel">
+    <p>A timestamp indicating the last time an event occurred in this conversation thread.</p>
+  </div>
+</div>
+
+#### Review a practical example
+
+Here is how you can examine these session properties in practice using Python: 
+
+```python
+from google.adk.sessions import InMemorySessionService, Session
+
+# Create a simple session to examine its properties
+temp_service = InMemorySessionService()
+example_session = await temp_service.create_session(
+    app_name="my_app",
+    user_id="example_user",
+    state={"initial_key": "initial_value"} # State can be initialized
+)
+
+print(f"--- Examining Session Properties ---")
+print(f"ID (`id`):                {example_session.id}")
+print(f"Application Name (`app_name`): {example_session.app_name}")
+print(f"User ID (`user_id`):         {example_session.user_id}")
+print(f"State (`state`):           {example_session.state}") # Note: Only shows initial state here
+print(f"Events (`events`):         {example_session.events}") # Initially empty
+print(f"Last Update (`last_update_time`): {example_session.last_update_time:.2f}")
+
+print(f"---------------------------------")
+
+# Clean up (optional for this example)
+await temp_service.delete_session(app_name=example_session.app_name,
+                    user_id=example_session.user_id, session_id=example_session.id)
+
+	print("The final status of temp_service - ", temp_service)
+```
+
+#### Sessions and state explained
+Here's an explanations of short-term agent memory, the difference between events and state, and multi-agent collaboration:
+
+If inline vide is not visible, [watch on YouTube from here](https://www.youtube.com/embed/vfVcDUCucSs)
+
+<iframe width="560" height="315" 
+  src="https://www.youtube.com/embed/vfVcDUCucSs" 
+  title="How to add short-term memory to your AI agent (Sessions & State Explained)" 
+  frameborder="0" 
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+  referrerpolicy="strict-origin-when-cross-origin" 
+  allowfullscreen>
+</iframe>
+
+#### Summary
+
+The session object is the definitive programmatic container for an active chat thread. By storing unique identifiers, the chronological event history, the agent's scratchpad state, and activity timestamps, this object holds all the necessary data to maintain continuity and context for a specific user's conversation.
+
+### Manage sessions with a SessionService
+
+You don't typically create or manage `Session` objects directly. Instead, you use a `SessionService`. This service acts as the central manager responsible for the entire lifecycle of your conversation sessions.
+
+Its core responsibilities include:
+
+1. **Starting new conversations:** creating a fresh `Session` object when a user begins an interaction. 
+2. **Resuming existing conversations:** retrieving a specific `Session` (using its ID) so agent can continue where it left off.
+3. **Saving progress:** appending new interactions (`Event` objects) to a Session's history. This is also the mechanism through which a session state gets updated.
+4. **Listing conversations:** Finding the active session threads for a particular user and application.
+5. **Cleaning up:** Deleting `Session` objects and their associated data when conversations are finished or no longer needed.
+
+#### Explore SessionService implementations
+
+The Agent Development Kit provides three primary `SessionService` implementations depending on your environment and persistence needs:
+
+1. `InMemorySessionService`
+    * **How it works** Stores all session data directly in the application's memory. 
+    * **Persistence** _None_. All conversation data is lost if the application restarts.
+    * **Requires** Nothing extra!
+    * **Best for** Quick development, local testing, examples, and scenarios where long-term persistence isn't required.
+
+#### Practical example 
+
+Here’s an example of how you can initialize an in-memory service:
+
+```python
+from google.adk.sessions import InMemorySessionService
+
+session_service = InMemorySessionService()
+```
+
+2. `VertexAiSessionService`
+
+    * **How it works** Uses Google Cloud Agent Platform infrastructure via API calls for session management. 
+    * **Persistence** _Yes_. Data is managed reliably and scalably via Agent Runtime.
+    * **Requires** A Google Cloud project (`pip install vertexai`), a Google Cloud storage bucket, and an Agent Runtime resource name/ID.
+    * **Best for** Scalable production applications deployed on Google Cloud, especially when integrating with other Agent Platform features.
+    
+    To view your sessions in the Gemini platform UI, navigate to Agent Runtime, and then to Sessions:
+
+    ![Agent Platform UI showing Sessions Tab](images/view_sessions_in_gemini_platform.png)
+
+3. `DatabaseSessionService`
+
+    * **How it works** Connects to a relational database (e.g., PostgreSQL, MySQL, SQLite) to store session data persistently in tables. 
+    * **Persistence** _Yes_. Data survives application restarts.
+    * **Requires** A configured database.
+    * **Best for** Applications needing reliable, persistent storage that you manage yourself.
+
+Here’s an example of how you can initialize a database service:
+
+```python
+from google.adk.sessions import DatabaseSessionService
+db_url = "sqlite+aiosqlite:///./my_agent_data.db"
+
+session_service = DatabaseSessionService(db_url=db_url)
+```
+
+Once configured, you can view the sessions table in your database:
+
+![Terminal Output showing PostgreSQL database sessions](images/view_database_sessions.png)
+
+#### Examine the session lifecycle
+
+Here is a simplified flow of how `Session` and `SessionService` work together during a conversation turn:
+
+![How Session And SessionService work together](images/how_session_and_sessionservice_work_together.jpg)
+
+1. **Start or resume** Your application uses the `SessionService` to either `create_session` (for a new chat) or uses an existing session ID.
+2. **Context provided** The Runner gets the appropriate `Session` object from the appropriate service method, providing the agent with access to the corresponding session's state and events.
+3. **Agent processing** The user prompts the agent with a query. The agent analyzes the query and potentially the session state and events history to determine the response.
+4. **Response and state update** The agent generates a response (and potentially flags data to be updated in the state). The Runner packages this as an `Event`.
+5. **Save interaction** The Runner calls `sessionService.append_event(session, event)` with the session and the new event as the arguments. The service adds the `Event` to the history and updates the session's state in storage based on information within the event. The session's `last_update_time` also gets updated.
+6. **Ready for next** The agent's response goes to the user. The updated `Session` is now stored by the `SessionService`, ready for the next turn (which restarts the cycle at step 1, usually with the continuation of the conversation in the current session).
+7. **End conversation** When the conversation is over, your application calls `sessionService.delete_session(...)` to clean up the stored session data if it is no longer required.
+
+This cycle highlights how the `SessionService` ensures conversational continuity by managing the history and state associated with each `Session` object.
+
+#### Persistence and user preference stores
+Here is an overview of how to enable persistent chat sessions and integrate a user preference store for long-term personalization:
+
+If inline vide is not visible, [watch on YouTube from here](https://www.youtube.com/watch?v=HDqzJJhZsxw)
+
+<iframe width="560" height="315" 
+  src="https://www.youtube.com/watch?v=HDqzJJhZsxw" 
+  title="How to add persistent memory to your AI agent" 
+  frameborder="0" 
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" 
+  referrerpolicy="strict-origin-when-cross-origin" 
+  allowfullscreen>
+</iframe>
+
+#### Summary
+
+While the Session object holds the data, the SessionService is the engine that drives it. By managing the creation, retrieval, and persistent storage of sessions, this service ensures that your agents can maintain continuous, stateful conversations across multiple turns and even application restarts.
+
+##  Build long-term persistence with memories
+
+While session history allows an agent to hold a continuous conversation, true intelligence requires a deeper level of personalization. A robust memory system transforms a standard chatbot into a highly capable agent by actively curating, storing, and retrieving specific facts about the user over time. By moving beyond raw chat logs, memory systems compact context, enable autonomous self-improvement, and ultimately make the agent an expert on the specific user it serves.
+
+In this chapter, you’ll explore the memory lifecycle—the sophisticated pipeline that autonomously transforms conversational noise into structured, persistent insights. You'll examine the anatomy of agent memory, comparing declarative knowledge with procedural playbooks, and learn how to implement storage architectures that balance semantic relevance with retrieval performance. Finally, you'll discover how to orchestrate memory generation and retrieval, ensuring your agent maintains a coherent, evolving understanding of the user while managing computational costs and latency.
 
 
+### Define memory
 
+Memory and sessions share a deeply symbiotic relationship: Sessions are the primary data source for generating memories, and memories are a key strategy for managing the size of a session. **A memory is a snapshot of extracted, meaningful information from a conversation or data source**. It’s a condensed representation that preserves important context, making it useful for future interactions. Generally, memories are persisted across sessions to provide a continuous and personalized experience.
 
+As a specialized, decoupled service, a “memory manager” provides the foundation for multi-agent interoperability. Memory managers frequently use framework-agnostic data structures, like simple strings and dictionaries. This allows agents built on different frameworks to connect to a single memory store, enabling the creation of a shared knowledge base that any connected agent can utilize.
+
+#### Identify memory system capabilities
+
+Storing and retrieving memories is crucial for building sophisticated and intelligent agents. A robust memory system transforms a basic chatbot into a truly intelligent agent by unlocking several key capabilities:
+
+1. **Personalization** The most common use case is to remember user preferences, facts, and past interactions to tailor future responses. For example, remembering a user's favorite sports team or their preferred seat on an airplane creates a more helpful and  personal experience.
+
+2. **Context window management** As conversations become longer, the full history can exceed an LLM's context window. Memory systems can compact this history by creating summaries or extracting key facts, preserving context without sending thousands of tokens in every turn. This reduces both cost and latency. 
+
+3. **Data mining and insight** By analyzing stored memories across many users (in an aggregated, privacy-preserving way), you can extract insights from the large volume of data. For example, a retail chatbot might identify that many users are asking about the return policy for a specific product, flagging a potential issue.
+
+4. **Agent self-improvement and adaptation** The agent learns from previous runs by creating procedural memories about its own performance—recording which strategies, tools, or reasoning paths led to successful outcomes. This enables the agent to build a playbook of effective solutions, allowing it to adapt and improve its problem-solving over time.
+
+#### Examine the collaborative memory stack
+
+Creating, storing, and utilizing memory in an AI system is a collaborative process. Each component in the stack—from the end-user to the developer's code—has a distinct role to play. 
+
+Here is a diagram illustrating the flow of information between sessions, memory, and external knowledge:
+
+![Flow of information between sessions, memory, and external knowledge](images/flow_of_info.jpg)
+
+1. **The user:** Provides the raw source data for memories. For example, there might be an external authentication that allows us to identify the user.
+2. **The agent (developer logic - conversation start):** Configures how to decide what and when to remember,  orchestrating calls to the memory manager. In simple architectures, the developer can implement the logic such that memory is *always* retrieved and *always* triggered-to-be generated.
+3. **The agent (developer logic - conversation utterance):** In more advanced architectures, the developer may implement memory-as-a tool, where the agent (via LLM) decides when memory should be retrieved or generated.
+4. **The agent framework (e.g., ADK, LangGraph):** Provides the structure and tools for memory interaction, defines how the developer's logic can access conversation history and interact with the memory manager, but it doesn't manage the long-term storage itself. It also defines how to stuff retrieved memories into the context window.
+5. **The session storage (e.g., Agent Platform Sessions):** Stores the turn-by-turn conversation of the session. The raw dialogue will be ingested into the memory manager in order to generate memories.
+6. **The memory manager (e.g., Agent Platform Memory Bank):** Handles the storage, retrieval, and compaction of memories. The mechanisms to store and retrieve memories depend on what provider is used. This is the specialized service or component that takes the potential memory identified by the agent and handles its entire lifecycle.
+7. **External knowledge database:** Handles external information that the agent has access to. This information might include website FAQs, internal relevant documents, skills, or databases.
+
+This division of responsibilities lets developers focus on the agent's unique logic. They do not have to build complex underlying infrastructure for memory persistence and management. It is important to recognize that a memory manager is an active system, not just a passive vector database. While it uses similarity search for retrieval, its core value lies in its ability to intelligently extract, consolidate, and curate memories over time. Managed memory services, like Memory Bank on Gemini platform, handle this entire lifecycle of memory generation and storage for you.
+
+#### Compare memory and RAG
+
+The ability to intelligently fetch relevant context is why memory is frequently compared to another key architectural pattern: Retrieval-Augmented Generation (RAG). However, they are built on different architectural principles, as RAG handles static, external data while memory curates dynamic, user-specific context.
+
+They fulfill two distinct and complementary roles:
+
+* **RAG** makes the agent an expert on facts.
+* **Memory** makes the agent an expert on the user.
+
+Ultimately, a truly intelligent agent needs both. RAG provides it with expert knowledge of the world, while memory provides it with an expert understanding of the user it's serving.
+
+#### Choose the right memory service
+
+In addition to Memory Bank, the Python ADK ships three `MemoryService` implementations. Use the following comparison to decide which is the best fit for your agent.
+
+1. `InMemoryMemoryService`
+    * **Persistence:** None (data is lost on restart)
+    * **Primary use case:** Prototyping, local development, and simple testing.
+    * **Memory extraction:** Stores full conversation
+    * **Search capability:** Basic keyword matching.
+    * **Setup complexity:** None. It's the default.
+    * **Dependencies:** None
+    * **When to use it:** When you want to search across multiple sessions’ chat histories for prototyping.
+
+2. **VertexAiMemoryBankService**
+    * **Persistence:** Yes (Managed by Gemini platform)
+    * **Primary use case:** Building meaningful, evolving memories from user conversations.
+    * **Memory extraction:** Extracts meaningful information from conversations and consolidates it with existing memories (powered by LLM).
+    * **Search capability:** Advanced semantic search.
+    * **Setup complexity:** Low. Requires an Agent Runtime instance on Gemini platform.
+    * **Dependencies:** Google Cloud Project, Gemini platform API
+    * **When to use it:** When you want your agent to remember and learn from past interactions.
+
+3. **VertexAiRagMemoryService**
+* **Persistence:** Yes (stored in Knowledge Engine)
+* **Primary use case:** Vector-search retrieval over the full conversation corpus, or alongside other RAG-indexed content.
+* **Memory extraction:** Stores full conversation, indexed by Knowledge Engine.
+* **Search capability:** Vector similarity search over Knowledge Engine.
+* **Setup complexity:** Medium. Requires Knowledge Engine.
+* **Dependencies:** Google Cloud Project, Knowledge Engine, the Agent Platform SDK (optional install).
+* **When to use it:** When you already have RAG infrastructure or want to retrieve over raw conversation transcripts.
+
+#### Summary
+
+Memory transforms basic chatbots into intelligent agents through personalization and context management. It relies on a collaborative stack of components to handle the entire memory lifecycle. Ultimately, while RAG makes an agent an expert on worldly facts, dynamic memory makes it an expert on the user.
 
 
 
