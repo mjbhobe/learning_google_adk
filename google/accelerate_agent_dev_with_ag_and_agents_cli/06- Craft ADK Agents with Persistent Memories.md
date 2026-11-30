@@ -1405,6 +1405,8 @@ To understand how memory generation processes your data, review the structural f
 3. **Consolidation** This sophisticated stage performs conflict resolution and deduplication, using an LLM to "self-edit" new info against existing memories. The manager maintains coherence by deciding to merge new insights into existing memories, delete invalidated records, or create entries for novel topics.
 4. **Storage** Finally, the new or updated memory is persisted to a durable storage layer (such as a vector database or knowledge graph) so it can be retrieved in future interactions.
 
+#### Trigger Memory Generation
+
 A managed memory manager, like Memory Bank on Gemini platform, fully automates this pipeline. It provides a single, coherent system for turning conversational noise into structured knowledge, allowing you to focus on agent logic rather than building and maintaining the underlying data infrastructure yourself.
 
 For example, triggering memory generation with Memory Bank only requires a simple API call:
@@ -1430,36 +1432,20 @@ Although memory managers automate extraction and consolidation, the agent must d
 
 Memory generation can be initiated based on various events:
 
-Click each flipcard to reveal content
-
-# <<--- Continue from here ---->>
-
-
-
-
-
-
-
+* **Session Completion:** triggered generation at the end of a multi-turn session.
+* **Turn cadence:** running the process after a specific number of turns.
+* **Real-time:** generating memories after every single turn.
+* **Explicit command:** activating the process upon a direct user command.
 
 The choice of trigger involves a direct tradeoff between cost and fidelity. Frequent generation ensures that memories are highly detailed and fresh. However, this incurs the highest LLM and database costs, and it can introduce latency. Infrequent generation is far more cost-effective but risks creating lower-fidelity memories. The LLM must summarize a much larger block of conversation at once. Ensure that the memory manager does not process the same events multiple times to avoid unnecessary costs.
 
-
-
-Divider
-
-
-
-
-Implement memory as a tool
-
-
+#### Implement memory as a tool
 
 A more sophisticated approach is to let the agent decide when to create a memory. In this pattern, memory generation is exposed as a tool. The tool definition must define what types of information are considered meaningful. The agent analyzes the conversation and autonomously decides to call this tool when it identifies meaningful information. This shifts the responsibility for identifying meaningful information to the agent.
 
-
-
 For example, you can package your memory generation code into a Tool. You send the session to Memory Bank, which extracts and consolidates memories from the conversation history:
 
+```python
 from google.adk.agents import LlmAgent 
 
 from google.adk.memory import VertexAiMemoryBankService 
@@ -1518,61 +1504,181 @@ agent = LlmAgent(
  ..., 
  tools=[extract_memories] 
 )
-
+```
 
 In this example, the agent is responsible for extracting memories, not Memory Bank.
 
-Manage memories with ADK memory service and Memory Bank
+#### Manage memories with ADK memory service and Memory Bank
 
+[`VertexAiMemoryBankService`](https://github.com/google/adk-python/blob/main/src/google/adk/memory/vertex_ai_memory_bank_service.py) is an ADK wrapper around Memory Bank that is defined by ADK's [`BaseMemoryService`](https://github.com/google/adk-python/blob/main/src/google/adk/memory/base_memory_service.py). You can define callbacks and tools that interact with the memory service to read and write memories. The `VertexAiMemoryBankService` interface includes:
 
+* `memory_service.add_session_to_memory`
 
-VertexAiMemoryBankService is an ADK wrapper around Memory Bank that is defined by ADK's BaseMemoryService. You can define callbacks and tools that interact with the memory service to read and write memories. The VertexAiMemoryBankService interface includes:
+Triggers a [`GenerateMemories`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/generate-memories) request to Memory Bank using all of the events in the provided `adk.Session` as the source content. You can orchestrate calls to this method using `callback_context.add_session_to_memory` in your callbacks.
 
-Click each arrow to reveal content
-memory_service.add_session_to_memory
+```python
+from google.adk.agents.callback_context import CallbackContext
 
+async def add_session_to_memory_callback(callback_context: CallbackContext):
+    await callback_context.add_session_to_memory()
+    return None
+```
 
+* `memory_service.search_memory`
 
+Triggers a [`RetrieveMemories`](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/fetch-memories#scope-based) request to Memory Bank to fetch relevant memories for the current `user_id` and `app_name`. You can orchestrate calls to this method using built-in memory tools (`LoadMemoryTool` or `PreloadMemoryTool`) or a custom tool that invokes `tool_context.search_memory`.
 
-
-memory_service.search_memory
-
-Divider
-
-
-Compare background and blocking operations
-
-
+#### Compare background and blocking operations
 
 Memory generation is an expensive operation that requires LLM calls and database writes. For agents in production, you should almost always handle memory generation asynchronously as a background process.
 
-You trigger generation by providing a conversation history to the GenerateMemories or IngestEvents methods. You can trigger memory generation using one of the following methods:
+You trigger generation by providing a conversation history to the `GenerateMemories` or `IngestEvents` methods. You can trigger memory generation using one of the following methods:
 
-Click each arrow to reveal content
-GenerateMemories
+* **`GenerateMemories`**
 
+    Ingests data and triggers memory generation immediately. Use this method to generate memories at a specific point in time, such as at the end of a session.
 
+    This example configures a `MERGE` strategy and triggers a generate event immediately:
 
+    ```python
+    import datetime
 
-IngestEvents
+    client.agent_engines.memories.generate(
+        ...,
+        config={
+            "metadata": {
+                "my_string_key": {"string_value": "my_string_value"},
+                "my_double_key": {"double_value": 123.456},
+                "my_boolean_key": {"bool_value": True},
+                "my_timestamp_key": {
+                    "timestamp_value": datetime.datetime(
+                        2027, 1, 1, 12, 30, 00, tzinfo=datetime.timezone.utc
+                    )
+                }
+            },
+            "metadata_merge_strategy": "MERGE"
+        },
+    )
+    ```
 
+* **`IngestEvents`**
 
+    Streams data continuously and processes it when triggering criteria are met. Use this method for continuous event streams to automatically handle buffering.
 
+    This example uses a custom stream and triggers generation when 10 unique events accumulate:
 
+    ```python
+    client.agent_engines.memories.ingest_events(
+        name=agent_engine.api_resource.name,
+        stream_id="my-custom-stream",
+        direct_contents_source={
+            "events": [
+                {
+                    "content": {
+                        "role": "user",
+                        "parts": [{"text": "My favorite color is blue."}]
+                    },
+                    "event_id": "event-1" # Optional, used for deduplication.
+                }
+            ]
+        },
+        generation_trigger_config={
+            "generation_rule": {
+                "event_count": 10
+            }
+        },
+        scope={"user_id": "123"}
+    )
+    ```
 
+If no trigger conditions are met, all pending events in a stream automatically flush 24 hours after the first event is ingested. This ensures that the Memory Bank processes all sessions, including abandoned ones.
 
+The `generation_trigger_config` determines when the collected events are flushed and processed. You can use the following trigger conditions:
 
+* **Event count (`event_count`):** Generation triggers once the number of unique events accumulated reaches the limit.
+* **Inactive time (`idle_duration`):** Generation triggers when the stream has not received new events after a specified duration in seconds (must be a multiple of 60).
+* **Fixed interval (`fixed_interval`):** Generation executes on a fixed rhythm, polling for delta events after a specified duration in seconds (must be a multiple of 60).
+* **Force flush (`force_flush`):** Flushes all pending events immediately.PI uses the event_id to deduplicate data automatically. By providing a unique ID, only new events are added to the buffer.
 
-
-
-
-
-Divider
-Summary
-
-
+#### Summary
 
 Structuring an autonomous memory system requires a clear understanding of the data pipeline that translates raw interactions into persistent knowledge. Rather than manually scripting database operations, you rely on an LLM-driven architecture to ingest data, filter inputs against predefined topics, and intelligently decide whether to merge, update, or delete existing records. Ultimately, utilizing background asynchronous execution ensures this curation loop runs seamlessly without impacting user experience, keeping your agent’s knowledge base coherent and ready for the next interaction. 
 
+### Define memory consolidation
+
+Memory consolidation is the critical process that curates an agent's knowledge base. It transforms isolated facts into a unified understanding. This LLM-driven curation prevents the memory store from becoming a chaotic database.
+
+#### Address challenges with consolidation
+
+Without consolidation, an agent's memory would become a noisy, contradictory, and unreliable log of every piece of information ever captured. Consolidation addresses four fundamental problems inherent in conversational data:
+
+# <<--- continue from here --->>
+Click each flipcard to reveal content << add the flipcards content !!!>>
+
+#### Examine the consolidation workflow
+
+The consolidation process is an LLM-driven workflow. It compares newly extracted insights against the user's existing memories.
+
+**Perform retrieval and candidate selection**
+
+First, the system retrieves existing memories that are similar to the new insights. These existing memories become candidates for consolidation. If new information contradicts an existing memory, the system might delete it. If new information augments a memory, the system updates it.
+
+**Execute LLM-driven analysis**
+
+Next, the LLM analyzes both the existing memories and the new information together. Its core task is to identify which specific database operations to perform. You determine how the LLM merges metadata by configuring the `metadata_merge_strategy`:
+
+* `MERGE` **(Default)**: Combines new and existing metadata. If a key already exists, the new value overwrites the old one.
+* `OVERWRITE`: Replaces the metadata of updated memories entirely.
+* `REQUIRE_EXACT_MATCH`: Restricts consolidation exclusively to memories that share identical metadata. Non-matching memories are ineligible for updates.
+
+Here is an example where you configure a MERGE strategy using the Python client:
+
+```python
+import datetime
+client.agent_engines.memories.generate(
+    ...,
+    config={
+        "metadata": {
+            "my_string_key": {"string_value": "my_string_value"},
+            "my_double_key": {"double_value": 123.456},
+            "my_boolean_key": {"bool_value": True},
+            "my_timestamp_key": {
+                "timestamp_value": datetime.datetime(
+                    2027, 1, 1, 12, 30, 00, tzinfo=datetime.timezone.utc
+                )
+            }
+        },
+        "metadata_merge_strategy": "MERGE"
+    },
+)
+```
+
+**Execute transaction**
+
+Finally, the memory manager translates the LLM's decision into a transaction that updates the memory store.
+
+By default, memory generation extracts data for all configured memory topics. For a specific GenerateMemories request, you can restrict extraction to a subset of topics. To configure allowed topics, use the allowed_topics field.
+
+```python
+client.agent_engines.memories.generate(
+    ...,
+    config={
+        "allowed_topics": [
+            {"managed_memory_topic": "USER_PERSONAL_INFO"},
+            {"custom_memory_topic_label": "business_feedback"}
+        ]
+    },
+)
+```
+
+#### Summary
+
+Memory consolidation turns isolated conversational facts into a unified knowledge base by actively resolving duplicates, conflicts, and data decay. By tracking memory provenance alongside these updates, you ensure your agent always relies on trustworthy, well-curated information during inference.
+
+### Define memory provenance <<Empty!>>
+
+### Define memory retrieval <<Empty!>>
+
+### Perform inference with memories <<Empty!>>
 
 
