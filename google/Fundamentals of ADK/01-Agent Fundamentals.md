@@ -146,4 +146,4 @@ This introduction to AI agents highlights a fundamental shift in how technology 
 * **From fixed scripts to reasoning and planning:** Agents leverage AI models to adapt to changing information and proactively determine the best path forward without human intervention.
 * **From isolated answers to executive resolution:** Unlike traditional chatbots, agents can autonomously manage entire workflows in areas like marketing, research, and customer service.
 
-This module demonstrates that the power of agents lies in their transition from an advisory role to an executive one, capable of automating end-to-end workplace processes.
+This module demonstrates that the power of agents lies in their transition from an advisory role to an executive one, capable of automating end-to-end workplace processes.  
