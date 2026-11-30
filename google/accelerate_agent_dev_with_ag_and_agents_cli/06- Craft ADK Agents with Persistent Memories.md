@@ -960,5 +960,619 @@ In addition to Memory Bank, the Python ADK ships three `MemoryService` implement
 
 Memory transforms basic chatbots into intelligent agents through personalization and context management. It relies on a collaborative stack of components to handle the entire memory lifecycle. Ultimately, while RAG makes an agent an expert on worldly facts, dynamic memory makes it an expert on the user.
 
+### Analyze the anatomy of agent memory
+
+A robust memory system is what transforms a basic chatbot into a truly intelligent agent. Achieving that requires dissecting the anatomy of memory down to its core components to see exactly how context is structured, categorized, and stored over time.
+
+#### Categorize types of memory 
+
+An agent's memory can be categorized by how the information is stored and how it was captured. These different types of memory work together to create a rich, contextual  understanding of a user and their needs. Across all types of memories, the rule stands that  memories are descriptive, not predictive. A “memory” is an atomic piece of context that is returned by the memory manager and used by the agent as context. 
+
+While the exact schema can vary, a single memory generally consists of two main components:
+
+Click each tab to reveal content
+
+<div class="md-tabs">
+  <input type="radio" name="memory-types" id="tab-memory-types-1" checked>
+  <label for="tab-memory-types-1">Content</label>
+  <input type="radio" name="memory-types" id="tab-memory-types-2">
+  <label for="tab-memory-types-2">Metadata</label>
+  <input type="radio" name="memory-types" id="tab-memory-types-3">  
+  <div class="tab-panel">  
+    <p>The substance of the memory that was extracted from the source data (i.e. the  raw dialogue of the session). Crucially, the content is designed to be framework-agnostic,  using simple data structures that any agent can easily ingest.<br/>The content can either be  structured or unstructured data:<br/>
+    <ul>
+    <li><b>Structured memories:</b> Include information typically  stored in universal formats like a dictionary or JSON. Its schema is typically defined by the  developer, not a specific framework. For example, <code>{“seat_preference”: “Window”}</code>.</li>  
+    <li><b>Unstructured memories:</b> Natural language descriptions that capture the essence of a  longer interaction, event, or topic. For example, <code>“The user prefers a window seat.”</code></li></ul></p>
+  </div>
+  <div class="tab-panel">
+    <p>Metadata provides context about the memory, typically stored as a simple string. This can include a unique identifier for the memory, identifiers for the “owner” of the memory, and  labels describing the content or data source of the memory.</p>
+  </div>
+</div>
+
+#### Categorize types of information 
+
+Beyond their basic structure, memories can be classified by the fundamental type of knowledge they represent.
+
+|||
+|:--|:--|
+|**Semantic Memory**|Semantic memory is the Agent's structured repository of structured facts, concepts, and world knowledge. It is completely detacted from personal experience, specific timelines, or individual users. This is the bedrock of the agent's personal intelligence and domain expertise|
+|**Episodic memory ("What happened?")**|Episodic memory is the agent's record of specific experiences, past interactions, and unique user events. Unlike semantic memory, episodic memory is deeply tied to a specific timeline and context. It allows the agent to recall _"history"_ of its relationship with a user or task|
+|**Procedural memory ("How to do it")**| Procedural memory is the agent's knowledge of skills, workflows, and operational execution. Instead of storing facts, it stores the precise sequence of actions required to accomplish a goal. It dictates _how_ the agent interacts with its environment and utilizes tools|
+
+#### Compare organization patterns for semantic memory
+
+Once a memory is created, the next question is how to organize it. Memory managers typically employ one or more of the following patterns to organize memories: Structured user profile, collections, and "rolling summary". 
+
+These patterns define how individual memories relate to each other and to the user:
+
+<div class="md-tabs">
+  <input type="radio" name="sem-mem-org" id="tab-sem-mem-org-1" checked>
+  <label for="tab-sem-mem-org-1">Structure User Profile</label>
+  <input type="radio" name="sem-mem-org" id="tab-sem-mem-org-2">
+  <label for="tab-sem-mem-org-2">Collections</label>
+  <input type="radio" name="sem-mem-org" id="tab-sem-mem-org-3">
+  <label for="tab-sem-mem-org-3">Rolling Summary</label>  
+  <div class="tab-panel">  
+    <p>
+    <ul>
+    <li><b>Number of memories per user:</b> Multiple core facts about a user, like a contact card that is continuously updated with new, stable information.</li>
+    <li><b>Content:</b> It's designed for quick lookups of essential, factual information like names, preferences, and account details.</li>
+    <li><b>Best for:</b> Optimized for low-latency retrieval within a succinct, consistent format.
+    Processing time: At generation-time (on saving memories), it extracts the facts and consolidates them into the defined structure, using an LLM to judge if fields need updating.</li>
+  </ul></p>
+  </div>
+  <div class="tab-panel">  
+    <p>
+    <ul>
+    <li><b>Number of memories per user:</b> Multiple self-contained, natural language memories for a single user.</li>
+    <li><b>Content:</b> Each memory is a distinct event, summary, or observation, although there may be multiple memories in the collection for a single high-level topic.</li>
+    <li><b>Best for:</b> Storing and searching through a larger, less structured pool of information related to specific goals or topics.</li>
+    <li><b>Processing time:</b> At retrieval-time (on querying memories).</li>
+  </ul></p>
+  </div>
+  <div class="tab-panel">  
+    <p>
+    <ul>
+    <li><b>Number of memories per user:</b> Single, evolving memory that represents a natural-language summary of the entire user-agent relationship.</li>
+    <li><b>Content:</b> All information about all user conversations is summarized and stored in natural language.</li>
+    <li><b>Best for:</b> Compacting long sessions, preserving vital information while managing the overall token count.</li>
+    <li><b>Processing time:</b> Both at retrieval and generation time.</li>
+  </ul></p>
+  </div>
+</div>
+
+You trigger the generation of memories by providing a conversation history (events) to the `GenerateMemories` or `IngestEvents` methods. For both structured and natural language memories, Memory Bank uses LLMs to extract meaningful information from the data sources and consolidate it with existing memories.
+
+The difference comes at the time when they extract memories from your content. IngestEvents only tries to do this when a configurable triggering criteria is met, and GenerateMemories processes the content immediately.
+
+Let’s explore a few examples of how you would implement these patterns:
+
+**Implement structured user profile**
+
+Memory Bank profiles aligns with the Gemini platform schema which is based on the OpenAPI schema:
+
+```python
+from pydantic import BaseModel, Field
+from typing import Literal
+
+class UserProfile(BaseModel):
+    name: str = Field(
+      description="Name of the user.")
+    technical_stack: str = Field(
+      description="Comma-separated list tools or languages used by the user.")
+    primary_goal: str = Field(
+      description="The main objective the user is pursuing.")
+    expertise_level: str = Field(
+      description="Current skill level (e.g., Junior, Senior).")
+    job_status: Literal['unemployed', 'part_time', 'full_time', 'student'] = Field(
+      description="The job status of the individual")
+```
+Upload the schemas to Memory Bank where each schema is identified by a unique ID:
+
+```python
+schema_config = {
+  "id": "user-profile",
+  "memory_schema": UserProfile.model_json_schema()
+}
+
+agent_engine = client.agent_engines.create(
+    config={
+        "context_spec": {
+            "memory_bank_config": {
+                "structured_memory_configs": [
+                    {
+                        "schema_configs": [schema_config]
+                    }
+                ]
+            }
+        }
+    }
+)
+```
+
+Once generated, you can retrieve the consolidated profile for a specific scope using the RetrieveProfiles method. This returns the most up-to-date data mapped to your schema:
+
+```python
+result = client.agent_engines.memories.retrieve_profiles(
+  name=agent_engine.api_resource.name,
+  scope={"user_id": "123"},
+)
+
+# Accessing the data
+for profile in result.profiles.values():
+  print(profile)
+  # Output: {'technical_stack': 'ADK, Python', 'job_status': 'student', ...}
+```
+
+**Implement collections**
+
+Use `IngestEvents` with `direct_contents_source` in a direct payload:
+
+```python
+client.agent_engines.memories.ingest_events(
+    name=agent_engine.api_resource.name,
+    stream_id="my-custom-stream",
+    direct_contents_source={
+        "events": [
+            {
+                "content": {
+                    "role": "user",
+                    "parts": [{"text": "My favorite color is blue."}]
+                },
+                "event_id": "event-1" # Optional, used for deduplication.
+            }
+        ]
+    },
+    generation_trigger_config={
+        "generation_rule": {
+            "event_count": 10
+        }
+    },
+    scope={"user_id": "123"}
+)
+```
+
+Then, use `RetrieveMemories`, which (by default) only retrieves collections of unstructured memories:
+
+```python
+results = client.agent_engines.memories.retrieve(
+    name=agent_engine.api_resource.name,
+    scope={"user_id": "123"}
+)
+```
+
+#### Review storage architectures
+
+Once you have determined how to organize your memories, you need to decide where they will live. The storage architecture is a critical decision that determines how quickly and intelligently an agent can retrieve memories. The choice of architecture defines whether the agent excels at finding conceptually similar ideas, understanding structured relationships, or both.
+
+Memory Bank abstracts away this decision, providing the ability to store entities directly as well as their embeddings to provide semantic similarity search in addition to exact keyword search.
+
+
+#### Determine creation mechanisms
+
+You can also classify memories by how they are created. When building an agent, you must consider both how the information is derived and where the extraction logic itself is located.
+
+<div class="md-tabs">
+  <input type="radio" name="creation-mechanisms" id="tab-creation-mechanisms-1" checked>
+  <label for="tab-creation-mechanisms-1">By method of derivation</label>
+  <input type="radio" name="creation-mechanisms" id="tab-creation-mechanisms-2">
+  <label for="tab-creation-mechanisms-2">By location of extraction logic</label>
+  <div class="tab-panel">
+    <p>
+    <ul>
+    <li><b>Explicit memories:</b> Created when the user gives a direct command to your agent to remember something (e.g., <i>"Remember my anniversary is October 26th"</i>).</li>
+    <li><b>Implicit memories:</b> Created when your agent infers and extracts information from the conversation without a direct command (e.g., <i>"My anniversary is next week. Can you help me find a gift for my partner?"</i>).</li>
+    </ul>
+    </p>
+  </div>
+  <div class="tab-panel">
+    <p>
+    <ul>
+    <li><b>Internal memory:</b> Memory management that is built directly into the agent framework you are using. It is convenient for getting started but often lacks advanced features. While you can use external storage, the mechanism for generating the memories remains internal to your agent.</li>
+    <li><b>External memory:</b> Uses a separate, specialized service dedicated exclusively to memory management (e.g., Memory Bank on Gemini platform, Memo, Zep). Your agent framework makes API calls to this external service to store, retrieve, and process memories. This approach provides you with sophisticated features like semantic search, entity extraction, and automatic summarization by offloading the complex tasks to a purpose-built tool.</li>
+    </ul>
+    </p>
+  </div>
+</div>
+
+#### Define memory scope
+
+Memory scope defines the entity used to aggregate and retrieve information, impacting how context is shared. There are three primary scopes:
+
+1. **User-level Scope:** tied to a specific user ID to provide a continuous, personalized experience across all sessions.
+2. **Session-level Scope:** used for compacting long conversations into concise facts isolated to a single session.
+3. **Application-level Scope:** provides shared global context accessible by all users, such as system-wide knowledge or procedural instructions.
+
+#### Define multimodal memory
+
+"Multimodal memory" is a crucial concept that describes how your agent handles non-textual information, like images, videos, and audio. The key is to distinguish between the data the memory is derived from (its source) and the data the memory is stored as (its content).
+
+<div class="md-tabs">
+  <input type="radio" name="multimodal-mem-types" id="tab-multimodal-mem-types-1" checked>
+  <label for="tab-multimodal-mem-types-1">By method of derivation</label>
+  <input type="radio" name="multimodal-mem-types" id="tab-multimodal-mem-types-2">
+  <label for="tab-multimodal-mem-types-2">By location of extraction logic</label>
+  <div class="tab-panel">
+    <p>
+    This is the most common implementation. Your agent can process various data types—text, images, audio—but the memory it creates is a textual insight derived from that source. For example, if your agent processes a user's voice memo, it doesn't store the audio file itself; instead, it transcribes the audio and creates a textual memory like, <i>"User expressed frustration about the recent shipping delay."</i>
+    </p>
+  </div>
+  <div class="tab-panel">
+    <p>
+    This is a more advanced approach where the memory itself contains non-textual media. The agent doesn't just describe the content; it stores the content directly. For example, a user can upload an image and say <i>"Remember this design for our logo."</i> The agent creates a memory that directly contains the image file, linked to the user's request.
+    </p>
+  </div>
+</div>
+
+Here is an example of providing a multimodal input stream to the agent:
+
+```python
+
+with open(file_name, "rb") as f:
+    inline_data = f.read()
+
+events =  [
+  {
+    "content": {
+      "role": "user",
+      "parts": [
+        {"text": "This is my dog"},
+        {
+          "inline_data": {
+            "mime_type": "image/jpeg",
+            "data": inline_data
+          }
+        },
+        {
+          "file_data": {
+            "file_uri": "gs://cloud-samples-data/generative-ai/image/dog.jpg",
+            "mime_type": "image/jpeg"
+          }
+        },
+      ]
+    }
+  }
+]
+```
+
+#### Summary
+
+Building an effective memory system requires strategic decisions around how information is organized, stored, and scoped. Agents classify knowledge into semantic, episodic, or procedural types, which can be organized as structured user profiles, collections, or rolling summaries. You can generate these memories either explicitly or implicitly, managing them through internal framework tools or robust external services like Memory Bank on Gemini platform. Ultimately, mastering these foundational mechanics, including how to distinguish between multimodal sources and multimodal content, ensures your agent can access the right context for the right user at exactly the right time.
+
+### Set up Memory Bank on Gemini platform
+
+To use Memory Bank on Gemini platform, you must first create and configure a Memory Bank instance. This instance manages your memories and can be easily integrated with your agents across various runtimes.
+
+Setting up your Memory Bank involves three distinct tasks:
+
+1. Create a Memory Bank
+2. Manage access permissions
+3. Configure the rules for your Memory Bank
+
+#### 1. Create a Memory Bank
+
+In the creation you pass in the configuration the rules for your Memory Bank:
+
+```python
+import vertexai
+
+client = vertexai.Client(
+  project="PROJECT_ID",
+  location="LOCATION"
+)
+
+memory_bank = client.agent_engines.create(
+ config={"context_spec": {"memory_bank_config": memory_bank_config}}
+)
+
+# Optionally, print out the resource name. You will need the 
+# resource name if you want to interact with your Memory Bank instance later on.
+print(memory_bank.api_resource.name)
+
+memory_bank_id = agent_engine.api_resource.name.split("/")[-1] 
+```
+
+#### 2. Manage access permissions
+
+The default service agent for Agent Runtime already has all required permissions.
+
+A custom service account needs specific permissions to retrieve and generate memories:
+
+* `aiplatform.memories.generate`: Allows the agent to extract and save new insights.
+* `aiplatform.memories.retrieve`: Allows the agent to search and read existing memories.
+
+For more information, see [Set up the identity and permissions for your agent](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/runtime/setup#identity-and-permissions).
+
+#### 3. Configure the rules for your Memory Bank
+
+You can customize exactly how your Memory Bank extracts, manages, and retains information by passing a configuration object. Note that these settings are optional.
+
+```python
+memory_bank_config = {
+  "generation_config": {
+    "model": "projects/{PROJECT}/locations/{LOCATION}/publishers/google/models/gemini-2.5-flash"
+  },
+  "similarity_search_config": {
+    "embedding_model": "projects/{PROJECT}/locations/{LOCATION}/publishers/google/models/text-embedding-005"
+  },
+  "ttl_config": {
+    "memory_revision_default_ttl": f"{365 * 24 * 60 * 60}s"
+  },
+  "customization_configs": [
+    {
+      "memory_topics": [
+        {"managed_memory_topic": "USER_PERSONAL_INFO"},
+        {"managed_memory_topic": "USER_PREFERENCES"},
+        {"managed_memory_topic": "KEY_CONVERSATION_DETAILS"},
+        {"managed_memory_topic": "EXPLICIT_INSTRUCTIONS"}
+      ],
+      "consolidation_config": {
+        "revisions_per_candidate_count": 1
+      },
+      "generate_memories_examples": [],
+      "enable_third_person_memories": False
+    }
+  ],
+  "disable_memory_revisions": False
+}
+```
+
+To tailor the Memory Bank to your specific application requirements, you can adjust several key configuration blocks:
+
+**Customization configuration**
+
+```json
+ "customization_configs": [
+    {
+      "memory_topics": [
+        {"managed_memory_topic": "USER_PERSONAL_INFO"},
+        {"managed_memory_topic": "USER_PREFERENCES"},
+        {"managed_memory_topic": "KEY_CONVERSATION_DETAILS"},
+        {"managed_memory_topic": "EXPLICIT_INSTRUCTIONS"}
+      ],
+      "consolidation_config": {
+        "revisions_per_candidate_count": 1
+      },
+      "generate_memories_examples": [],
+      "enable_third_person_memories": False
+    }
+  ],
+```
+
+Configures how memories are extracted from source data and consolidated with existing memories.
+
+* **Configuring memory topics:** Define the type of information that Memory Bank should consider meaningful to persist. Only information that fits one of these memory topics will be persisted by Memory Bank. You can use custom topics or predefined topics such as User information (`USER_PERSONAL_INFO`), User preferences (`USER_PREFERENCES`), Key conversation events and task outcomes (`KEY_CONVERSATION_DETAILS`), and Explicit remember / forget instructions (`EXPLICIT_INSTRUCTIONS`).
+* **Providing few-shot examples:** Demonstrate expected behavior for memory extraction to Memory Bank. For example, you can provide a sample input conversation and the memories that are expected to be extracted from that conversation. We recommend always using few-shots with custom topics so that Memory Bank can learn the intended behavior. Few-shots are optional when using managed topics since Memory Bank defines examples for each topic.
+* **Configuring the memory perspective:** Configure whether memories should be generated in the first person (default) or third person.
+* **Configuring consolidation:** Configure how many memory revisions Memory Bank considers when consolidating each memory candidate. Memory Bank evaluates whether to `ADD` new memories, `UPDATE` existing memories with additional context, or `DELETE` obsolete memories. By default, Memory Bank only compares new information to the most recent snapshot of a candidate memory (a _"memory revision"_). To increase the depth of this analysis, configure the `revisions_per_candidate_count` parameter.
+
+For more information, see [Natural language memory customization configuration](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/setup#customization-config).
+
+**Similarity search configuration**
+
+```json
+"similarity_search_config": {
+      "embedding_model": "projects/{PROJECT}/locations/{LOCATION}/publishers/google/models/text-embedding-005"
+  },
+```
+
+Specifies which embedding model Memory Bank uses for similarity search. Similarity search is used for identifying which memories should be candidates for consolidation and for similarity search-based memory retrieval. 
+
+For more information, see [Similarity search configuration](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/setup#similarity-search-config).
+
+**Generation configuration**
+
+```json
+"consolidation_config": {
+  "revisions_per_candidate_count": 1
+},
+```
+
+Controls which LLM is used for generating memories, including extracting memories and consolidating new memories with existing memories. 
+
+For more information, see [Generation configuration](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/setup#generation-config).
+
+**TTL configuration**
+
+```json
+"ttl_config": {
+    "memory_revision_default_ttl": f"{365 * 24 * 60 * 60}s"
+},
+```
+
+Controls how Memory Bank should dynamically set memories' expiration time. After their expiration time elapses, memories won't be available for retrieval and will be deleted. If the configuration is not provided, expiration time won't be dynamically set for created or updated memories, so memories won't expire unless their expiration time is manually set.
+
+For more information, see [Time to live (TTL) configuration](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/setup#ttl-config).
+
+#### Summary
+
+Setting up Memory Bank on Gemini platform requires creating the instance, configuring access permissions, and defining operational rules. You can tailor the system to your application by adjusting generation models, similarity search embeddings, and TTL configurations. Finally, customizing memory topics and consolidation settings ensures your agent only extracts and retains highly relevant information over time.
+
+### Define memory generation
+
+Memory generation autonomously transforms raw conversational data into structured, meaningful insights. Think of this process as an LLM-driven ETL (Extract, Transform, Load) pipeline designed specifically to extract and condense memories.
+
+Unlike traditional databases or Retrieval-Augmented Generation (RAG) engines that require developers to manually program database operations, a memory manager uses a Large Language Model (LLM) to intelligently decide when to add, update, or merge memories. This automation abstracts away the complexity of managing database contents, chaining together LLM calls, and deploying background services for data processing.
+
+#### Analyze the architectural flow of memory generation
+
+To understand how memory generation processes your data, review the structural flow of the pipeline below. The diagram below illustrates a high-level algorithm of memory generation, which extracts memories from new data sources and consolidates them with existing memories. While the specific algorithms vary by platform (e.g., Memory Bank on Gemini platform, Mem0, Zep), the high-level process of memory generation generally follows four stages: 
+
+![4=stage memory generation pipeline](images/architectural_flow_of_mem_gen.jpg)
+
+1. **Ingestion** The process begins when the client provides a source of raw data, typically a conversation history, to the memory manager.
+2. **Extraction and filtering** The memory manager uses an LLM to extract meaningful content from the source data. The key is that this LLM doesn't extract everything; it only captures information that fits a predefined topic definition. If the ingested data contains no information that matches these topics, no memory is created.
+3. **Consolidation** This sophisticated stage performs conflict resolution and deduplication, using an LLM to "self-edit" new info against existing memories. The manager maintains coherence by deciding to merge new insights into existing memories, delete invalidated records, or create entries for novel topics.
+4. **Storage** Finally, the new or updated memory is persisted to a durable storage layer (such as a vector database or knowledge graph) so it can be retrieved in future interactions.
+
+A managed memory manager, like Memory Bank on Gemini platform, fully automates this pipeline. It provides a single, coherent system for turning conversational noise into structured knowledge, allowing you to focus on agent logic rather than building and maintaining the underlying data infrastructure yourself.
+
+For example, triggering memory generation with Memory Bank only requires a simple API call:
+
+```python
+from google.cloud import vertexai 
+client = vertexai.Client(project=..., location=...) 
+client.agent_engines.memories.generate( 
+  name="projects/.../locations/...reasoningEngines/...", 
+  scope={"user_id": "123"}, 
+  direct_contents_source={ 
+    "events": [...] 
+  }, 
+  config={ 
+
+    # Run memory generation in the background. 
+    "wait_for_completion": False 
+  } 
+)
+```
+
+Although memory managers automate extraction and consolidation, the agent must decide when to attempt generation. This is a critical architectural choice that balances data freshness against computational cost and latency. The agent's logic typically manages this decision using several triggering strategies.
+
+Memory generation can be initiated based on various events:
+
+Click each flipcard to reveal content
+
+# <<--- Continue from here ---->>
+
+
+
+
+
+
+
+
+The choice of trigger involves a direct tradeoff between cost and fidelity. Frequent generation ensures that memories are highly detailed and fresh. However, this incurs the highest LLM and database costs, and it can introduce latency. Infrequent generation is far more cost-effective but risks creating lower-fidelity memories. The LLM must summarize a much larger block of conversation at once. Ensure that the memory manager does not process the same events multiple times to avoid unnecessary costs.
+
+
+
+Divider
+
+
+
+
+Implement memory as a tool
+
+
+
+A more sophisticated approach is to let the agent decide when to create a memory. In this pattern, memory generation is exposed as a tool. The tool definition must define what types of information are considered meaningful. The agent analyzes the conversation and autonomously decides to call this tool when it identifies meaningful information. This shifts the responsibility for identifying meaningful information to the agent.
+
+
+
+For example, you can package your memory generation code into a Tool. You send the session to Memory Bank, which extracts and consolidates memories from the conversation history:
+
+from google.adk.agents import LlmAgent 
+
+from google.adk.memory import VertexAiMemoryBankService 
+
+from google.adk.runners import Runner 
+
+from google.adk.tools import ToolContext 
+
+def generate_memories(tool_context: ToolContext): 
+
+ """Triggers memory generation to remember the session.""" 
+
+ # Option 1: Extract memories from the complete conversation history using the  # ADK memory service. 
+ tool_context._invocation_context.memory_service.add_session_to_memory(  session) 
+
+ # Option 2: Extract memories from the last conversation turn. 
+ client.agent_engines.memories.generate( 
+ name="projects/.../locations/...reasoningEngines/...",  
+ direct_contents_source={ 
+ "events": [ 
+ {"content": tool_context._invocation_context.user_content}  ] 
+ }, 
+ scope={ 
+ "user_id": tool_context._invocation_context.user_id, 
+ "app_name": tool_context._invocation_context.app_name 
+ }, 
+
+ # Generate memories in the background 
+ config={"wait_for_completion": False} 
+ ) 
+ return {"status": "success"} 
+agent = LlmAgent( 
+ ..., 
+ tools=[generate
+
+ """Triggers memory generation to remember information. 
+ Args: 
+ query: Meaningful information that should be persisted about the user.  """ 
+ client.agent_engines.memories.generate( 
+ name="projects/.../locations/...reasoningEngines/...", 
+
+ # The meaningful information is already extracted from the conversation, so we  # just want to consolidate it with existing memories for the same user.   
+
+direct_memories_source={ 
+
+ "direct_memories": [{"fact": query}] 
+ }, 
+ scope={ 
+ "user_id": tool_context._invocation_context.user_id, 
+ "app_name": tool_context._invocation_context.app_name 
+ }, 
+ config={"wait_for_completion": False} 
+ ) 
+ return {"status": "success"} 
+agent = LlmAgent( 
+ ..., 
+ tools=[extract_memories] 
+)
+
+
+In this example, the agent is responsible for extracting memories, not Memory Bank.
+
+Manage memories with ADK memory service and Memory Bank
+
+
+
+VertexAiMemoryBankService is an ADK wrapper around Memory Bank that is defined by ADK's BaseMemoryService. You can define callbacks and tools that interact with the memory service to read and write memories. The VertexAiMemoryBankService interface includes:
+
+Click each arrow to reveal content
+memory_service.add_session_to_memory
+
+
+
+
+
+memory_service.search_memory
+
+Divider
+
+
+Compare background and blocking operations
+
+
+
+Memory generation is an expensive operation that requires LLM calls and database writes. For agents in production, you should almost always handle memory generation asynchronously as a background process.
+
+You trigger generation by providing a conversation history to the GenerateMemories or IngestEvents methods. You can trigger memory generation using one of the following methods:
+
+Click each arrow to reveal content
+GenerateMemories
+
+
+
+
+IngestEvents
+
+
+
+
+
+
+
+
+
+
+
+
+Divider
+Summary
+
+
+
+Structuring an autonomous memory system requires a clear understanding of the data pipeline that translates raw interactions into persistent knowledge. Rather than manually scripting database operations, you rely on an LLM-driven architecture to ingest data, filter inputs against predefined topics, and intelligently decide whether to merge, update, or delete existing records. Ultimately, utilizing background asynchronous execution ensures this curation loop runs seamlessly without impacting user experience, keeping your agent’s knowledge base coherent and ready for the next interaction. 
+
 
 
