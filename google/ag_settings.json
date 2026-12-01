@@ -1,0 +1,377 @@
+{
+    // for better font rendering on High Res displays, add the following command line switches to the
+    // shortcut on Windows ONLY!
+    // --enable-use-zoom-for-dsf --force-device-scale-factor=1.25 --disable-gpu-rasterization --disable-software-rasterization
+    "editor.fontFamily": "\"The Sans Mono-\",  \"SF Mono\", Consolas, \"Bitstream Vera Sans Mono\", \"The Sans Mono-\", Consolas, \"DejaVu Sans Mono\", \"SF Mono\", Consolas, monospace",
+    "editor.fontLigatures": "'ss01', 'ss02', 'ss03', 'ss04', 'ss05', 'ss06', 'ss07', 'ss08', 'calt', 'dlig'",
+    //"editor.fontLigatures": "'ss01', 'ss02', 'ss03', 'ss04', 'ss05', 'ss11', 'ss12', 'calt', 'dlig'",
+    "editor.fontSize": 16.0,
+    "editor.lineHeight": 1.65,
+    "terminal.integrated.fontFamily": "\"The Sans Mono-\", \"Intel One Mono\", \"SF Mono\", Consolas, \"Bitstream Vera Sans Mono\", \"The Sans Mono-\", Consolas, \"DejaVu Sans Mono\", \"SF Mono\", Consolas, monospace",
+    "terminal.integrated.lineHeight": 1.2,
+    "terminal.integrated.fontSize": 16.0,
+    "terminal.integrated.cwd": "${fileDirname}",
+    "editor.formatOnPaste": true,
+    "editor.formatOnSave": true,
+    //"editor.fontWeight": 450,
+    "editor.wordWrap": "wordWrapColumn",
+    "editor.wordWrapColumn": 100,
+    "editor.suggestSelection": "first",
+    "editor.bracketPairColorization.enabled": false,
+    "editor.codeActionsOnSave": {},
+    //"editor.fontLigatures": true,
+    "editor.defaultFormatter": "ms-python.black-formatter",
+    "editor.minimap.enabled": false,
+    "editor.cursorSmoothCaretAnimation": "on",
+    "editor.cursorBlinking": "smooth",
+    "editor.smoothScrolling": true,
+    "workbench.list.smoothScrolling": true,
+    "terminal.integrated.smoothScrolling": true,
+    "vsintellicode.modify.editor.suggestSelection": "automaticallyOverrodeDefaultValue",
+    "files.exclude": {
+        "**/.classpath": true,
+        "**/.project": true,
+        "**/.settings": true,
+        "**/.factorypath": true
+    },
+    "vim.easymotion": true,
+    "vim.useSystemClipboard": true,
+    "vim.useCtrlKeys": true,
+    "vim.hlsearch": false,
+    "vim.handleKeys": {
+        "<C-a>": false,
+        "<C-f>": false,
+        "<C-s>": false,
+        "<C-c>": false,
+        "<C-v>": false,
+        "<C-x>": false
+    },
+    // this helps us use Ctrl+j instead of <Esc> on AVD
+    "vim.insertModeKeyBindings": [
+        {
+            "before": [
+                "<C-j>" // The key combination you press
+            ],
+            "after": [
+                "<Esc>" // The action Vim should perform (exit mode)
+            ]
+        }
+    ],
+    "python.condaPath": "\"C:\\Users\\BHOBEMRMANISHJAGDISH\\Dev\\anaconda3\\Scripts\\conda.exe\"",
+    "editor.tokenColorCustomizations": {
+        "[IntelliJ Neo Dark]": {
+            "variables": "#aaaaaa",
+            "textMateRules": [
+                {
+                    "scope": "entity.name.type.class",
+                    "settings": {
+                        "foreground": "#b48ead"
+                    }
+                },
+            ]
+        },
+        "[JetBrains Rider Dark*]": {
+            "textMateRules": [
+                {
+                    "scope": "string.quoted.multi.python",
+                    "settings": {
+                        "foreground": "#C8A16D"
+                    }
+                },
+                {
+                    "scope": "string.quoted.docstring.multi.python",
+                    "settings": {
+                        "foreground": "#6F737A"
+                    }
+                },
+            ]
+        },
+        "[JetBrains Rider Dark Theme]": {
+            "functions": "#85C46C",
+            "comments": "#6F737A",
+            "numbers": "#2aacb8",
+            // "string.quoted.docstring.multi.python"
+            "textMateRules": [
+                {
+                    "scope": "string.quoted.docstring.multi.python",
+                    "settings": {
+                        "foreground": "#C8A16D" //"#6F737A"
+                    }
+                },
+            ],
+        },
+        "[*JetBrains New Dark*]": {
+            "strings": "#6AAB73",
+            "keywords": "#D5B778", //"#ce9178", //"#EBC88D", //"#ce9178", //"#AA9BF5",
+            "functions": "#7AA2F7", //"#6CB6FF", // "#EBC88D",
+            "numbers": "#2aacb8",
+            "variables": "#aaaaaa",
+            "comments": "#6F737A",
+            "textMateRules": [
+                {
+                    // change this color
+                    "scope": [
+                        "entity.name.type.class",
+                        "entity.name.type.enum",
+                        "variable.other.enummember",
+                        "variable.other.constant",
+                        "entity.name.type.class.python",
+                        //"entity.name.type.python"
+                    ],
+                    "settings": {
+                        "foreground": "#D499CA", //"#BD85B4", //"#C77DBB", //"#b48ead", //"#b48ead", //"#c586c0", //"#9876aa", // "#b48ead",
+                    },
+                },
+                {
+                    "scope": "entity.name.function.member",
+                    "settings": {
+                        "foreground": "#7AA2F7"
+                    }
+                },
+                {
+                    "scope": "entity.name.namespace",
+                    "settings": {
+                        "foreground": "#aaaaaa"
+                    }
+                },
+                {
+                    "scope": "variable.parameter.function.language.special.self.python",
+                    "settings": {
+                        "foreground": "#8888c6"
+                    }
+                },
+            ]
+        },
+        "[*JetBrains New UI*]": {
+            "strings": "#6AAB73",
+            "keywords": "#ce9178",
+            "functions": "#6CB6FF",
+            "numbers": "#2aacb8",
+            "variables": "#aaaaaa",
+            "textMateRules": [
+                {
+                    "scope": "entity.name.type.class",
+                    "settings": {
+                        "foreground": "#C77DBB"
+                    }
+                },
+                {
+                    "scope": "entity.name.type.enum",
+                    "settings": {
+                        "foreground": "#b48ead"
+                    }
+                },
+                {
+                    "scope": "variable.other.enummember",
+                    "settings": {
+                        "foreground": "#b48ead"
+                    }
+                },
+                {
+                    "scope": "variable.other.constant",
+                    "settings": {
+                        "foreground": "#b48ead"
+                    }
+                },
+                {
+                    "scope": "entity.name.namespace",
+                    "settings": {
+                        "foreground": "#aaaaaa"
+                    }
+                },
+                {
+                    "scope": "variable.parameter.function.language.special.self.python",
+                    "settings": {
+                        "foreground": "#8888c6"
+                    }
+                },
+                {
+                    "scope": "entity.name.function.member",
+                    "settings": {
+                        "foreground": "#aaaaaa"
+                    }
+                },
+                {
+                    "scope": "entity.other.inherited-class.python",
+                    "settings": {
+                        "foreground": "#C77DBB"
+                    }
+                },
+            ]
+        },
+        // Dark (Visual Studio)
+        "[Visual Studio Dark]": {
+            "variables": "#aaaaaa",
+            "strings": "#98c379", // "#6AAB73",
+            "comments": "#7A7E85",
+            "functions": "#9CDCFE",
+            "numbers": "#CE9178",
+            "textMateRules": [
+                {
+                    "scope": "entity.name.function",
+                    "settings": {
+                        "foreground": "#C586C0"
+                    }
+                },
+                // {
+                //     "scope": "meta.member.access.python",
+                //     "settings": {
+                //         "foreground": "#DCDCAA"
+                //     }
+                // },
+            ],
+        },
+        "[*One Dark*]": {
+            "variables": "#BCBEC4",
+            "keywords": "#BB9AF7",
+            "strings": "#9ECE68",
+            "functions": "#7AA2F7",
+        }
+    },
+    "security.workspace.trust.untrustedFiles": "open",
+    "python.languageServer": "None",
+    "debug.console.fontSize": 13.5,
+    "[jsonc]": {
+        "editor.defaultFormatter": "vscode.json-language-features"
+    },
+    "terminal.integrated.defaultProfile.windows": "Git Bash",
+    "terminal.integrated.cursorBlinking": true,
+    "terminal.integrated.inheritEnv": true,
+    "terminal.integrated.profiles.windows": {
+        "PowerShell": {
+            "source": "PowerShell",
+            "icon": "terminal-powershell"
+        },
+        "Command Prompt": {
+            "path": [
+                "${env:windir}\\Sysnative\\cmd.exe",
+                "${env:windir}\\System32\\cmd.exe"
+            ],
+            "args": [],
+            "icon": "terminal-cmd"
+        },
+        "Git Bash": {
+            "source": "Git Bash",
+            "path": "C:\\Program Files\\Git\\bin\\bash.exe",
+            "args": [
+                "-i"
+            ],
+            "icon": "terminal-bash"
+        },
+        "Anaconda Shell": {
+            "path": [
+                "${env:windir}\\System32\\cmd.exe"
+            ],
+            "args": [
+                "/K",
+                "C:\\Users\\BHOBEMRMANISHJAGDISH\\Dev\\anaconda3\\Scripts\\activate.bat",
+                "C:\\Users\\BHOBEMRMANISHJAGDISH\\Dev\\anaconda3"
+            ],
+            "icon": "terminal-bash"
+        }
+    },
+    "terminal.external.windowsExec": "%windir%\\System32\\cmd.exe",
+    "terminal.integrated.enablePersistentSessions": false,
+    "git.autofetch": true,
+    // Start -> Notebook specific settings notebook.XXXXX --------------------
+    "notebook.cellToolbarLocation": {
+        "default": "right",
+        "jupyter-notebook": "left"
+    },
+    "notebook.insertToolbarLocation": "notebookToolbar",
+    "notebook.formatOnCellExecution": true,
+    "notebook.output.wordWrap": true,
+    "notebook.output.textLineLimit": 100,
+    "notebook.formatOnSave.enabled": true,
+    "notebook.lineNumbers": "on",
+    "notebook.output.fontFamily": "Consolas, Calibri, 'Fira Code', 'DejaVu Sans Mono', monospace",
+    "notebook.output.fontSize": 16,
+    "markdown.preview.fontFamily": "Segoe UI, Noto Sans, Arial, sans-serif",
+    "markdown.preview.fontSize": 16,
+    //{
+    "markdown.styles": [
+        "markdown.css"
+    ]
+    //}
+    // End -> Notebook specific customizations
+    "vscode-office.openOutline": true,
+    "vscode-office.editorTheme": "Warm Light",
+    "terminal.integrated.fontLigatures.fallbackLigatures": [
+        "<--",
+        "<---",
+        "<<-",
+        "<-",
+        "->",
+        "->>",
+        "-->",
+        "--->",
+        "<==",
+        "<===",
+        "<<=",
+        "<=",
+        "=>",
+        "=>>",
+        "==>",
+        "===>",
+        ">=",
+        ">>=",
+        "<->",
+        "<-->",
+        "<--->",
+        "<---->",
+        "<=>",
+        "<==>",
+        "<===>",
+        "<====>",
+        "::",
+        ":::",
+        "<~~",
+        "</",
+        "</>",
+        "/>",
+        "~~>",
+        "==",
+        "!=",
+        "/=",
+        "~=",
+        "<>",
+        "===",
+        "!==",
+        "!===",
+        "<:",
+        ":=",
+        "*=",
+        "*+",
+        "<*",
+        "<*>",
+        "*>",
+        "<|",
+        "<|>",
+        "|>",
+        "+*",
+        "=*",
+        "=:",
+        ":>",
+        "/*",
+        "*/",
+        "+++",
+        "<!--",
+        "<!---"
+    ],
+    "editor.fontVariations": false,
+    "json.schemaDownload.enable": false,
+    "files.associations": {
+        ".env": "properties"
+    },
+    "workbench.editorAssociations": {
+        "*.md": "default"
+    },
+    "git.confirmSync": false,
+    "update.mode": "none",
+    "update.enableWindowsBackgroundUpdates": false,
+    "workbench.colorTheme": "Visual Studio Dark",
+}
+// do not auto-update IDE
+{
+    "update.mode": "none"
+}
