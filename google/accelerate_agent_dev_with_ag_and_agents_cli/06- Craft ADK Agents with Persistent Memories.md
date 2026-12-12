@@ -774,6 +774,145 @@ If inline vide is not visible, [watch on YouTube from here](https://www.youtube.
 
 The session object is the definitive programmatic container for an active chat thread. By storing unique identifiers, the chronological event history, the agent's scratchpad state, and activity timestamps, this object holds all the necessary data to maintain continuity and context for a specific user's conversation.
 
+### Explore state and the session's scratchpad
+
+Within each session (your conversation thread), the state attribute acts like the agent's dedicated scratchpad for that specific interaction. While session.events holds the full history, session.state is where the agent stores and updates dynamic details needed during the conversation.
+
+#### Define session.state
+
+Conceptually, `session.state` is a collection (dictionary or Map) holding key-value pairs. It is designed for information the agent needs to recall or track to make the current conversation effective. Common use cases include:
+
+* **Personalizing interactions:** Remember user preferences mentioned earlier (e.g., `'user_preference_theme': 'dark'`).
+* **Tracking task progress:** Keep tabs on steps in a multi-turn process (e.g., `'booking_step': 'confirm_payment'`).
+* **Accumulating information:** Build lists or summaries (e.g., `'shopping_cart_items': ['book', 'pen']`).
+* **Making informed decisions:** Store flags or values influencing the next response (e.g., `'user_is_authenticated': True`).
+
+#### Use state in agent instructions
+
+When working with `LlmAgent` instances, you can directly inject session state values into the agent's instruction string using a simple templating syntax. This allows you to create dynamic and context-aware instructions without relying solely on natural language directives.
+
+To inject a value from the session state, enclose the key of the desired state variable within curly braces: `{key}`. The framework will automatically replace this placeholder with the corresponding value from `session.state` before passing the instruction to the LLM.
+
+Here is an example of injecting a `{topic}` state variable into an instruction:
+
+```python
+from google.adk.agents import LlmAgent
+story_generator = LlmAgent(
+    name="StoryGenerator",
+    model="gemini-flash-latest",
+    instruction="""Write a short story about a cat, focusing on the theme: {topic}."""
+)
+```
+
+#### Update state
+
+State should always be updated as part of adding an Event to the session history using `session_service.append_event()`. This ensures changes are tracked, persistence works correctly, and updates are thread-safe.
+
+There are three primary ways to update your state depending on the complexity of your needs:
+
+1. **The easy way (output_key)**
+
+    This is the simplest method for saving an agent's final text response directly into the state.
+
+    When defining your `LlmAgent`, simply specify the output_key:
+
+    ```python
+    # Define agent with output_key
+    greeting_agent = LlmAgent(
+      name="Greeter",
+      model="gemini-flash-latest", # Use a valid model
+      instruction="Generate a short, friendly greeting.",
+      output_key="last_greeting" # Save response to state['last_greeting']
+    )
+    ```
+
+2. **The standard way (`EventActions.state_delta`)**
+
+For more complex scenarios (updating multiple keys, non-string values, specific scopes like `user:` or `app:`, or updates not tied directly to the agent's final text), you manually construct the `state_delta` within `EventActions`.
+
+Here is an example of manually constructing a `state_delta` for these types of complex updates:
+
+```python
+from google.adk.sessions import InMemorySessionService, Session
+from google.adk.events import Event, EventActions
+from google.genai.types import Part, Content
+import time
+
+# --- Setup ---
+session_service = InMemorySessionService()
+app_name, user_id, session_id = "state_app_manual", "user2", "session2"
+session = await session_service.create_session(
+    app_name=app_name,
+    user_id=user_id,
+    session_id=session_id,
+    state={"user:login_count": 0, "task_status": "idle"}
+)
+print(f"Initial state: {session.state}")
+
+# --- Define State Changes ---
+current_time = time.time()
+state_changes = {
+    "task_status": "active",              
+
+    # Update session state
+    "user:login_count": session.state.get("user:login_count", 0) + 1, 
+
+    # Update user state
+    "user:last_login_ts": current_time,   # Add user state
+    "temp:validation_needed": True        # Add temporary state (will be discarded)
+}
+
+# --- Create Event with Actions ---
+actions_with_update = EventActions(state_delta=state_changes)
+# This event might represent an internal system action, not just an agent response
+system_event = Event(
+    invocation_id="inv_login_update",
+    author="system", # Or 'agent', 'tool' etc.
+    actions=actions_with_update,
+    timestamp=current_time
+    # content might be None or represent the action taken
+)
+
+# --- Append the Event (This updates the state) ---
+await session_service.append_event(session, system_event)
+print("`append_event` called with explicit state delta.")
+
+# --- Check Updated State ---
+updated_session = await session_service.get_session(app_name=app_name,
+    user_id=user_id,
+    session_id=session_id)
+print(f"State after event: {updated_session.state}")
+# Expected: {'user:login_count': 1, 'task_status': 'active', 'user:last_login_ts': <timestamp>}
+# Note: 'temp:validation_needed' is NOT present.
+```
+
+**3. Via `CallbackContext` or `ToolContext`**
+
+Modifying state within agent callbacks (e.g., `on_before_agent_call`, `on_after_agent_call`) or tool functions is best done using the state attribute of the `CallbackContext` or `ToolContext` provided to your function.
+
+Here is an example of how this is applied in a callback or tool function:
+
+```python
+callback_context.state['my_key'] = my_value
+tool_context.state['my_key'] = my_value
+from google.adk.agents import CallbackContext # or ToolContext
+def my_callback_or_tool_function(
+      context: CallbackContext, # Or ToolContext
+      # ... other parameters ...
+    ):
+
+    # Update existing state
+    count = context.state.get("user_action_count", 0)
+    context.state["user_action_count"] = count + 1
+
+    # Add new state
+    context.state["temp:last_operation_status"] = "success"
+```
+
+#### Summary
+
+While events act as your permanent transcript, state acts as your agent's quick-access scratchpad. By updating this state alongside events, you can efficiently track progress, store user preferences, and dynamically inject variables into agent instructions without forcing the model to reread the entire conversation history.
+
 ### Manage sessions with a SessionService
 
 You don't typically create or manage `Session` objects directly. Instead, you use a `SessionService`. This service acts as the central manager responsible for the entire lifecycle of your conversation sessions.
