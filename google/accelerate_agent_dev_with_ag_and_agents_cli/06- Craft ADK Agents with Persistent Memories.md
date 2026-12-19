@@ -1751,8 +1751,10 @@ Memory consolidation is the critical process that curates an agent's knowledge b
 
 Without consolidation, an agent's memory would become a noisy, contradictory, and unreliable log of every piece of information ever captured. Consolidation addresses four fundamental problems inherent in conversational data:
 
-# <<--- continue from here --->>
-Click each flipcard to reveal content << add the flipcards content !!!>>
+1. **Information Duplication:** Users often express the same fact in multiple ways across different conversations. `"I need a flight to NYC"` vs `"I am planning a trip to New York"` - same extraction creates redundant memories. 
+2. **Conflicting Information:** A user's state changes over time. Without consolidation, the agent's memory retains contradictory facts.
+3. **Information Evolution:** A simple fact can become more nuanced over time. An initial memory about marketing interest can evolve into leading a specific Q4 project.
+4. **Memory Relevance Decay:** Not all memories remain useful forever. Agents must proactively prune old, stale, or low confidence memories. You can instruct an LLM to defer to newer information or use automatic deletion via a time-to-live (TTL) configuration.
 
 #### Examine the consolidation workflow
 
@@ -1814,10 +1816,815 @@ client.agent_engines.memories.generate(
 
 Memory consolidation turns isolated conversational facts into a unified knowledge base by actively resolving duplicates, conflicts, and data decay. By tracking memory provenance alongside these updates, you ensure your agent always relies on trustworthy, well-curated information during inference.
 
-### Define memory provenance <<Empty!>>
+### Define memory provenance
 
-### Define memory retrieval <<Empty!>>
+> [!Note]
+> **Provenance** means where something comes from and the full record of who owned, made, or moved it over time.
 
-### Perform inference with memories <<Empty!>>
+The classic axiom _"garbage in, garbage out"_ is highly critical for LLMs. The outcome is often _"confident garbage out"_. For an agent to make reliable decisions, it must critically evaluate the quality of its memories. This trustworthiness comes directly from a memory's provenance—a detailed record of its origin and history.
+
+Memory consolidation merges information from multiple sources into a single, evolving memory. This process creates a strict need to track lineage. As shown in the below diagram, a single memory can blend multiple sources, and one source can populate multiple memories:
+
+![Diagram illustrating memory provenance, showing how multiple requests map to memory revisions and demonstrate the lineage of consolidated memories.](images/memory-provenance.png)
+
+To assess trustworthiness, the agent tracks key details like origin (source type) and age (freshness). These details dictate the source's weight during consolidation. They also dictate how much the agent relies on that memory during inference.
+
+Source type is a primary factor in determining trust. Data sources fall into three main categories:
+
+1. **Bootstrapped data:** information pre-loaded from internal systems, like CRM data. This high-trust data addresses the cold-start problem. It initializes momories for users that agent has never interacted with.
+2. **User input:** information provided directly or indirectly by the user. Explicit data, like a form, is high-trust. Implicit data extracted from a conversation is generally less trustworthy.
+3. **Tool output:** Data returned from an external tool call. Generating memories from tool outputs is generally discouraged. These memories tend to be brittle and stale. This source type is better suited to short-term caching.
+
+In Memory Bank every memory resource has one or more associated child memory revision resources:
+
+**Memory resources**
+
+`Memory` resources always reflect the current, consolidated state of the information. A single memory can reflect derived data from multiple requests and data sources.
+
+```python
+Memory(
+    create_time=datetime.datetime(...),
+    fact='This is my current memory content after consolidation',
+    name='projects/.../locations/.../reasoningEngines/../memories/...',
+    scope={
+      'my_scope_key': 'my_scope_value'
+    },
+    topics=[
+      MemoryTopicId(
+        managed_memory_topic=<ManagedTopicEnum.USER_PERSONAL_INFO: 'USER_PERSONAL_INFO'>
+      ),
+    ],
+    update_time=datetime.datetime(...)
+)
+```
+
+**MemoryRevisions resources**
+
+`MemoryRevisions` resources represent the historical states of the parent memory. Each revision is a snapshot of the memory at a mutation event. If a memory was mutated using `GenerateMemories`, the revision also includes the information that was extracted from the data source (`extracted_memories`) before it was consolidated with the memory's existing content.
+
+```python
+MemoryRevision(
+    create_time=datetime.datetime(...),
+    expire_time=datetime.datetime(...),
+    extracted_memories=[
+      IntermediateExtractedMemory(
+        fact='This information was extracted from my data source'
+      ),
+    ],
+    fact='This is my current memory content after consolidation',
+    name='projects/.../locations/.../reasoningEngines/.../memories/.../revisions/...'
+)
+```
+
+---
+
+#### Provide source data
+
+There are multiple ways to provide source data for memory generation in the ADK:
+
+**Provide events directly in the payload**
+
+Use this to generate memories from raw events. The system extracts meaningful information and consolidates it. This is ideal if you use a custom session storage solution instead of Sessions on Gemini platform. The `SCOPE` dictionary defines the memory boundary (e.g., `{"session_id": "MY_SESSION"}`). The system only consolidates memories that share the exact same scope.
+
+```python
+events =  [
+  {
+    "content": {
+      "role": "user",
+      "parts": [
+        {"text": "I work with LLM agents!"}
+      ]
+    }
+  }
+]
+
+client.agent_engines.memories.generate(
+    name=agent_engine.api_resource.name,
+    direct_contents_source={
+      "events": EVENTS
+    },
+    # For example, `scope={"user_id": "123"}`.
+    scope=SCOPE,
+    config={
+        "wait_for_completion": True
+    }
+)
+```
+
+**Provide events using Sessions on Gemini platform**
+
+Memory Bank extracts and uses the session's user ID for scoping by default. For example, if the session's user ID is `"123"`, the scope becomes `{"user_id": "123"}`. You can also provide a scope directly, which overrides using the session's user_id as the scope.
+
+```python
+client.agent_engines.memories.generate(
+  name=agent_engine.api_resource.name,
+  vertex_session_source={
+
+# For example, projects/.../locations/.../reasoningEngines/.../sessions/...
+      "session": "SESSION_NAME"
+  },
+
+  # Optional when using Sessions. Defaults to {"user_id": session.user_id}.
+  scope=SCOPE,
+  config={
+      "wait_for_completion": True
+  }
+)
+```
+
+**Provide pre-extracted facts**
+
+You can supply direct source memories to consolidate them with existing memories within the same scope. This is useful when a custom agent or human-in-the-loop handles extraction. You still leverage Memory Bank's consolidation to prevent duplicate or contradictory memories. 
+
+```python
+client.agent_engines.memories.generate(
+    name=agent_engine.api_resource.name,
+    direct_memories_source={"direct_memories": [{"fact": "FACT"}]},
+    scope=SCOPE
+)
+```
+
+---
+
+#### Manage memory lineage during consolidation
+
+Managing multi-source memory introduces key operational challenges. It requires active knowledge curation.
+
+<div class="md-tabs">
+  <input type="radio" name="multi-source-memory" id="tab-multi-source-memory-1" checked>
+  <label for="tab-multi-source-memory-1">Primary Operational Challenge</label>
+  <input type="radio" name="multi-source-memory" id="tab-multi-source-memory-2">
+  <label for="tab-multi-source-memory-2">Evolving confidence and memory pruning</label>
+  <div class="tab-panel">
+    <p>
+    <ul>
+    <li><b>Conflict resolution:</b> The system resolves contradictory data sources using a hierarchy of trust based on memory provenance. Common strategies include prioritizing trusted sources, favoring recent data, or seeking multi-source corroboration.</li>
+    <li><b>Deleting derived data:</b> When a data source is revoked, removing all touched memories can be overly aggressive. A more precise method is to regenerate affected memories using only the remaining valid sources.</li>
+    </ul>
+    </p>
+  </div>
+  <div class="tab-panel">
+    <p>
+    Confidence in a memory increases with corroboration. However, efficiency requires active pruning based on three factors:
+    <ul>
+    <li><b>Time-based decay:</b> Older memories lose relevance compared to recent ones.</li>
+    <li><b>Low confidence:</b> The system removes uncorroborated memories built on weak inferences.</li>
+    <li><b>Irrelevance:</b> The system discards trivial memories that no longer align with the user's current goals.</li>
+    </ul>
+    </p>
+  </div>
+</div>
+
+---
+
+#### Customize consolidation
+
+During [consolidation](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/generate-memories), Memory Bank determines how to integrate newly acquired information into your existing memory set. Memory Bank evaluates whether to `ADD` new memories, `UPDATE` existing memories with additional context, or `DELETE` obsolete memories.
+
+To ensure high-quality, corroborated memories, Memory Bank can optionally analyze a memory's history to distinguish long-term trends from one-time outliers.
+
+By default, Memory Bank only compares new information to the most recent snapshot of a candidate memory (a ["memory revision"](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/revisions)). To increase the depth of this analysis, configure the revisions_per_candidate_count parameter. This parameter defines how many previous revisions of each "candidate memory" (the specific record being evaluated for an update) Memory Bank considers during consolidation.
+
+```python
+customization_config = {
+  "consolidation_customization": {
+    "revisions_per_candidate_count": 10
+  }
+}
+```
+
+Increasing revisions_per_candidate_count results in more consistent and corroborated memories by accounting for the repetition of ingested information. However, a higher count increases token consumption during the consolidation process.
+
+---
+
+#### Evaluate memory lineage during inference
+
+In addition to curating the corpus, you must consider a memory's trustworthiness at inference time. An agent's confidence in a memory should not be static. It must evolve based on new information and the passage of time. Confidence increases through corroboration, such as when multiple trusted sources provide consistent information.
+
+Conversely, confidence decays over time as older memories become stale. It also drops when contradictory information is introduced. Eventually, the system can forget by archiving or deleting low-confidence memories.
+
+This dynamic confidence score is critical during inference. Memories and their confidence scores are rarely shown directly to the user. Instead, you inject them into the system prompt. This enables the LLM to assess information reliability and make more nuanced decisions.
+
+---
+
+#### Summary
+
+To ensure reliable agent performance, you must manage memory provenance, which provides a detailed record of a memory's origin and lineage. By evaluating source trustworthiness, such as high-trust bootstrapped data or less reliable tool output, and applying proactive pruning based on decay or low confidence, you transform your memory store into a curated understanding of the user. You can further optimize this process by configuring consolidation parameters to balance the need for consistent, corroborated information against token consumption, ensuring the agent makes decisions based on highly relevant and trustworthy facts.
+
+### Define memory retrieval
+
+With a mechanism for memory generation in place, shift your focus to retrieval. An intelligent retrieval strategy is essential for an agent's performance. It encompasses decisions about what to retrieve and when to retrieve it.
+
+You can view, search, and manage saved memories directly in the Gemini platform UI:
+
+![Screenshot of the Agent Platform Memories dashboard, displaying memory performance metrics and a list of stored memory entries for the agent](images/memory-on-gemini-platform.png)
+
+
+#### Fetch generated memories
+
+<div class="md-tabs">
+  <input type="radio" name="fetch-generated-memory" id="tab-fetch-generated-memory-1" checked>
+  <label for="tab-fetch-generated-memory-1">Get Memory</label>
+  <input type="radio" name="fetch-generated-memory" id="tab-fetch-generated-memory-2">
+  <label for="tab-fetch-generated-memory-2">List Memories</label>
+  <input type="radio" name="fetch-generated-memory" id="tab-fetch-generated-memory-3">
+  <label for="tab-fetch-generated-memory-3">Retrieve Memories</label>
+  <input type="radio" name="fetch-generated-memory" id="tab-fetch-generated-memory-4">
+  <label for="tab-fetch-generated-memory-4">Profile Retrieval</label>
+  <div class="tab-panel">
+
+Get the full content of a single memory using the Agent Platform SDK. For example:
+
+```python
+memory = client.agent_engines.memories.get(name="MEMORY_NAME")
+```
+
+For more information, see [Get Memory](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/fetch-memories#get-memory).
+
+  </div>
+  <div class="tab-panel">
+
+List all memories using the Agent Platform SDK or Google Cloud console. For example:
+
+```python
+pager = client.agent_engines.memories.list(
+    name=agent_engine.api_resource.name
+)
+for page in pager:
+    print(page)
+```
+
+For more information, see [List memories](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/fetch-memories#list-memories).
+
+  </div>
+  <div class="tab-panel">
+
+Retrieve memories using scope-based memory retrieval. This is the preferred method. You can use similarity search or fetch all memories within the scope. For example, you can specify a scope of `{“user_id”: “123”}` to isolate that user’s memories. You retrieve memories with the same scope together; note that only memories with the same scope are consolidated together. 
+
+Here's an example:
+
+```python
+results = client.agent_engines.memories.retrieve(
+  ...,
+  config={
+    # Each element of `filter_groups` is combined using OR logic.
+    "filter_groups": [
+      {
+        # Each element of `filters` is combined using AND logic.
+        "filters": [
+          {
+            "key": "my_string_key",
+            "value": {"string_value": "my_value"}
+          },
+          {
+            "key": "my_double_key",
+            "value": {"double_value": 1.23}
+          }
+        ]
+      }
+    ]
+  }
+)
+```
+
+For more information, see [Retrieve memories](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/fetch-memories#scope-based).
+
+  </div>
+  <div class="tab-panel">
+
+Retrieve the consolidated profile for a specific scope using the RetrieveProfiles method. This returns the most up-to-date data mapped to your schema.
+
+```python
+result = client.agent_engines.memories.retrieve_profiles(
+  name=agent_engine.api_resource.name,
+  scope={"user_id": "123"},
+)
+
+# Accessing the data
+for profile in result.profiles.values():
+  print(profile)
+  # Output: {'technical_stack': 'ADK, Python', 'job_status': 'student', ...}
+```
+
+  </div>
+</div>
+
+---
+
+#### Evaluate memory retrieval strategies
+
+The retrieval strategy depends heavily on how you organize memories. For a structured user profile, retrieval is a straightforward lookup. For a collection of memories, retrieval is a complex search problem.
+
+The goal is to discover the most pertinent information from unstructured or semi-structured data. Providing irrelevant memories confuses the model and degrades its response. The core challenge is balancing memory usefulness with a strict latency budget .
+
+Advanced memory systems score potential memories across three dimensions:
+
+* **Relevance (Semantic similarity):** How conceptually related is this memory to the current conversation?
+* **Recency (Time-based):** How recently was this memory created?
+* **Importance (Significance):** How critical is this memory overall? You can define importance during generation.
+
+Relying solely on vector-based relevance is a common pitfall. The most effective strategy combines scores from all three dimensions. 
+
+Here is an example of retrieving memories based on semantic similarity:
+
+```python
+results = client.agent_engines.memories.retrieve(
+    name=agent_engine.api_resource.name,
+    scope=SCOPE,
+    similarity_search_params={
+        "search_query": "QUERY",
+        # Optional. Defaults to 3.
+        "top_k": 3
+    }
+)
+
+# RetrieveMemories returns a pager. You can use `list` to retrieve all memories.
+list(results)
+```
+
+This returns the following output:
+
+```python
+[
+    RetrieveMemoriesResponseRetrievedMemory(
+      memory=Memory(
+        name="projects/.../locations/.../reasoningEngines/.../memories/...",
+        ...
+        fact="This is a fact."
+      },
+      distance=0.5
+    ),
+    RetrieveMemoriesResponseRetrievedMemory(
+      memory=Memory(
+        name="projects/.../locations/.../reasoningEngines/.../memories/...",
+        ...
+        fact="This is another fact."
+      },
+      distance=0.7
+    ),
+]
+```
+
+#### Implement advanced retrieval techniques
+
+When accuracy is critical, you can refine retrieval using query rewriting, reranking, or specialized retrievers. However, these techniques add computational costs and significant latency.
+
+* **Query rewriting:** an LLM rewrites ambiguous input into a precise query or expands it to capture multiple facets. This improves search results but adds an extra LLM call.
+* **Reranking:** an initial similarity search fetches a broad set of candidate memories. An LLM them re-evaluates and re-ranks this set to produce the final list.
+* **Specialized retrievers:** You can train a specialized retriever using fine-tuning. This requires labeling data and significantly increases costs.
+
+If you use these complex algorithms, a caching layer is an effective mitigation. Caching temporarily stores expensive retrieval results. This bypasses high latency costs for subsequent identical requests. Ultimately, the best retrieval starts with a high-quality, curated memory corpus.
+
+---
+
+#### Determine retrieval timing
+
+The final architectural decision is when to retrieve memories. You can choose between two primary retrieval approaches.
+
+**Proactive retrieval**
+
+Memories automatically load at the start of every turn. This ensures context is always available but introduces unnecessary latency for turns that do not require memory access. You can cache these static memories to mitigate the performance cost.
+
+Here is an example of proactive retrieval using the built-in PreloadMemoryTool or a custom callback:
+
+```python
+# Option 1: Use the built-in PreloadMemoryTool which retrieves memories with  similarity search every turn. 
+agent = LlmAgent( 
+  ..., 
+  tools=[adk.tools.preload_memory_tool.PreloadMemoryTool()] 
+)  
+
+# Option 2: Use a custom callback to have more control over how memories  are retrieved. 
+def retrieve_memories_callback(callback_context, llm_request): 
+  user_id = callback_context._invocation_context.user_id 
+  app_name = callback_context._invocation_context.app_name 
+  response = client.agent_engines.memories.retrieve( 
+    name="projects/.../locations/...reasoningEngines/...",  
+    scope={ 
+      "user_id": user_id, 
+      "app_name": app_name 
+    } 
+  ) 
+  memories = [f"* {memory.memory.fact}" for memory in list(response)]     
+  if not memories: 
+
+    # No memories to add to System Instructions. 
+    return 
+
+  # Append formatted memories to the System Instructions 
+  llm_request.config.system_instruction += "\nHere is information that  
+you have  about the user:\n" 
+  llm_request.config.system_instruction += "\n".join(memories) 
+  agent = LlmAgent( 
+    ..., 
+    before_model_callback=retrieve_memories_callback, 
+  )
+```
+
+**Reactive retrieval (Memory as a tool)**
+
+The agent receives a tool to query its memory. It decides for itself when to retrieve context. This is more efficient but requires an additional LLM call, which increases latency and cost .
+
+The agent may not know if relevant information exists. However, you can mitigate this by describing the available memory types in the custom tool's description (if you’re using a custom tool). This allows the agent to make an informed decision on when to query.
+
+Here is an example of reactive retrieval using a built-in or custom tool:
+
+```python
+# Option 1: Use the built-in LoadMemory. 
+agent = LlmAgent( 
+  ..., 
+  tools=[adk.tools.load_memory_tool.LoadMemoryTool()], 
+) 
+
+# Option 2: Use a Custom tool where you can describe what type of information  # might be available. 
+def load_memory(query: str, tool_context: ToolContext): 
+  """Retrieves memories for the user. 
+  The following types of information may be stored for the user:  *  
+  User preferences, like the user's favorite foods. 
+  ...  
+  """ 
+
+  # Retrieve memories using similarity search. 
+  response = tool_context.search_memory(query) 
+  return response.memories 
+ 
+agent = LlmAgent( 
+  ..., 
+  tools=[load_memory], 
+)
+```
+
+---
+
+#### Summary
+
+Memory retrieval is critical to an agent's overall performance. An effective strategy balances memory usefulness against a strict latency budget. Advanced systems score memories across relevance, recency, and importance to find the best fit. You must also choose your retrieval timing carefully. Proactive retrieval guarantees context availability, while reactive retrieval empowers the agent to query memory autonomously. Ultimately, starting with a high-quality memory corpus ensures that retrieved context is always helpful. 
+
+### Perform inference with memories 
+
+Once relevant memories have been retrieved, the final step is placing them into the model's context window. This critical process influences the LLM's reasoning, affects operational costs, and determines answer quality.
+
+You primarily present memories by appending them to system instructions or injecting them into conversation history. In practice, a hybrid strategy is often the most effective approach:
+
+* Use the system prompt for stable, global memories that should always be present, like a user profile. 
+* Use dialogue injection or memory-as-a-tool for transient, episodic memories relevant only to the immediate context. 
+
+This balances persistent context with flexible, in-the-moment information retrieval.
+
+#### Append memories to system instructions
+
+A simple option is to append memories to the system instructions. This keeps the conversation history clean. It frames memories as foundational context for the entire interaction.
+
+Here is an example using Jinja to dynamically add memories to your system instructions:
+
+```python
+from jinja2 import Template 
+template = Template(""" 
+{{ system_instructions }}} 
+<MEMORIES> 
+Here is some information about the user: 
+{% for retrieved_memory in data %}* {{ retrieved_memory.memory.fact }} {% endfor %}</MEMORIES> 
+""") 
+prompt = template.render( 
+ system_instructions=system_instructions, 
+ data=retrieved_memories 
+)
+```
+
+This approach gives memories high authority and cleanly separates context from dialogue. It is ideal for stable, global information. However, there is a risk of over-influence, where the agent might try to inappropriately relate every topic back to its core instructions.
+
+This architectural pattern also introduces several technical constraints:
+
+* **Dynamic Construction:** tha agent framework must support building the system prompt dynamically before each LLM call. This is not always readily supported.
+* **Tool incompatibility:** The system prompt must be finalized before the LLM can call a retrieval tool. This makes it incompatible with the memory-as-a-tool pattern.
+* **Multimodal limitations:** Most LLMs accept only text for System instructions. This makes it challenging to embed images or audio directly into the prompt.
+
+#### Inject memories into the conversation history
+
+In this approach, you inject retrieved memories directly into the turn-by-turn dialogue. You can place memories before the full conversation history or right before the latest user query. This method can be noisy, increase token costs, and confuse the model with irrelevant memories. 
+
+The primary risk is dialogue injection, where the model mistakenly treats a memory as spoken conversation.
+
+You must carefully manage the perspective of the injected memories. For example, user-level memories should be written in the first-person point of view.
+
+A special case is retrieving memories via tool calls. The tool output includes memories directly in the conversation. Here is an example of retrieving memories as a tool:
+
+```python
+def load_memory(query: str, tool_context: ToolContext): 
+ """Loads memories into the conversation history...""" 
+ response = tool_context.search_memory(query) 
+ return response.memories 
+
+agent = LlmAgent( 
+ ..., 
+ tools=[load_memory], 
+)
+```
+
+#### Compare procedural memory and fine-tuning
+
+An agent's capacity to self-evolve its logic invites a comparison to fine-tuning methods like reinforcement learning from human feedback (RLHF). While both aim to improve agent behavior, their mechanisms differ fundamentally.
+
+Fine-tuning is a slow, offline training process that alters model weights. In contrast, procedural memory provides fast, online adaptation. It dynamically injects the correct playbook into the prompt. This guides the agent via in-context learning without requiring any fine-tuning.
+
+---
+
+#### Summary
+
+Placing retrieved memories into the model's context window directly influences reasoning and answer quality. A hybrid approach works best for this. You should append stable, global memories to system instructions and inject transient, short-term memories into the conversation history. Ultimately, this procedural memory provides fast, real-time adaptation without the need for slow, offline fine-tuning.
+
+##  Production considerations for sessions and memory
+
+As agents evolve from simple assistants into personalized partners, the memories they store become highly sensitive assets. Securing this information is not just a technical requirement; it is a fundamental pillar of building trust and ensuring the long-term viability of your AI applications. This module explores the essential intersection of memory utility and security, moving beyond basic storage to implement robust, enterprise-grade privacy protections.
+
+
+In this chapter, you'll learn to bridge the gap between intelligent memory management and rigorous infrastructure security. You'll discover how to enforce strict data isolation through access control lists, implement PII redaction and data sanitization, and utilize granular Identity and Access Management (IAM) controls to ensure that data remains protected, compliant, and accessible only to the appropriate users.
+
+### Consider the production requirements for sessions
+
+When moving an agent to production, its session management must evolve from a simple log into a robust, enterprise-grade service. The key considerations for this transition fall into three critical areas: Security and privacy, data integrity, and performance. A managed store like Sessions on Gemini platform is specifically designed to handle these production-level requirements.
+
+![The three key areas for production agent sessions Security and privacy, Data integrity and lifecycle management, and Performance and scalability](images/three-key-areas-for-production-agent-sessions.png)
+
+
+<div class="md-tabs">
+  <input type="radio" name="three-key-areas-for-prod-agents" id="tab-three-key-areas-for-prod-agents-1" checked>
+  <label for="tab-three-key-areas-for-prod-agents-1">Security and Privacy</label>
+  <input type="radio" name="three-key-areas-for-prod-agents" id="tab-three-key-areas-for-prod-agents-2">
+  <label for="tab-three-key-areas-for-prod-agents-2">Data Integrity and Lifecycle Management</label>
+  <input type="radio" name="three-key-areas-for-prod-agents" id="tab-three-key-areas-for-prod-agents-3">
+  <label for="tab-three-key-areas-for-prod-agents-3">Performance and Scalability</label>
+  <div class="tab-panel">
+  <p>
+  Protecting the sensitive information contained within a session is a non-negotiable requirement, making strict isolation your most critical security principle. Because a session is owned by a single user, the system must enforce isolation (typically via ACLs) to ensure one user can never access another's data. Every single request to the session store must be authenticated and authorized against that owner.<br/><br/>
+  Additionally, a best practice for handling personally identifiable information (PII) is to redact it before the session data is ever written to storage. This fundamental security measure drastically reduces the "blast radius" of a potential data breach. You can use tools like Model Armor to prevent sensitive data persistence to simplify compliance with privacy regulations like GDPR and CCPA. This helps build long-term user trust.
+  </p>
+  </div>
+  <div class="tab-panel">
+  <p>
+  A production system requires clear rules for how session data is stored and maintained over time. Because sessions shouldn't live forever, you can implement a time-to-live (TTL) policy to automatically delete inactive sessions. This helps manage storage costs while reducing data management overhead. To do this effectively, you need a clear data retention policy defining exactly how long sessions should be kept before archiving or deletion.<br/><br/>
+  Furthermore, the system must guarantee that operations are appended to the session history in a deterministic order. Maintaining the correct chronological sequence of events is fundamental to the integrity of the conversation log.
+  </p>
+  </div>
+  <div class="tab-panel">
+  <p>
+  Because session data sits on the "hot path" of every user interaction, performance naturally becomes a primary concern. Reading and writing the session history must be extremely fast to guarantee a responsive user experience.<br/><br/>
+  Because agent runtimes are typically stateless, the system retrieves the entire session history from a central database at the start of every turn. This incurs network transfer latency. To mitigate this latency, you must reduce the size of the transferred data.<br/><br/>
+  A key optimization here is filtering or compacting the session history before sending it to the agent. For example, you can remove old, irrelevant function call outputs that are no longer needed for the current state of the conversation.
+  </p>
+  </div>
+</div>
+
+---
+
+#### Summary
+
+To safely manage production sessions, you must isolate user data and redact sensitive PII before storage. You also need time-to-live (TTL) policies to clear inactive sessions and must maintain a strict, chronological log of all events. Finally, to ensure high performance for stateless agents, filter and compact the session history to reduce network latency. 
+
+###   Manage long context conversations
+
+In a simple architecture, a session is an immutable log of the user-agent conversation. However, as the conversation scales, token usage increases. Modern LLMs can handle long contexts, but limitations exist-especially for latency-sensitive applications:
+
+* **Context window limits:** every LLM has a maximum amount of text (context window) it can process at once. If the conversation history exceeds this limit, the API call will fail.
+* **API Costs:** most LLM providers charge based on the number of tokens you send and receive. Shorter histories means fewer tokens and lower costs per turn.
+* **Latency:** Sending more text to the model takes longer to process, resulting in slower response time for the user. Compaction keeps the agent feeling quick and responsive.
+* **Quality:** As the number of tokens increase, the performance can get wors due to additional noise in the context and autoregressive errors.
+
+#### Explore compaction strategies
+
+Compaction strategies shrink long conversation histories, condensing dialogue to fit within the model's context window, reducing API costs and latency. As a conversation gets longer, the history sent to the model with each turn can become too large. Compaction strategies solve this by intelligently trimming the history while trying to preserve the most important context.
+
+So, how is it determined what content to throw out of a session without losing valuable information? 
+
+Strategies range from simple truncation to sophisticated compaction:
+
+<div class="md-tabs">
+  <input type="radio" name="compaction-strategies" id="tab-compaction-strategies-1" checked>
+  <label for="tab-compaction-strategies-1">Keep the last N turns</label>
+  <input type="radio" name="compaction-strategies" id="tab-compaction-strategies-2">
+  <label for="tab-compaction-strategies-2">Token Based Truncation</label>
+  <input type="radio" name="compaction-strategies" id="tab-compaction-strategies-3">
+  <label for="tab-compaction-strategies-3">Recursive Summarization</label>
+  <div class="tab-panel">
+  <p>
+  This is the simplest strategy. The agent only keeps the most recent N turns of the conversation (a "sliding window") and discards everything older.
+  </p>
+  </div>
+  <div class="tab-panel">
+  <p>
+  Before sending the history to the model, the agent counts the tokens in the messages, starting with the most recent and working backward. It includes as many messages as possible without exceeding a predefined token limit (e.g., 4000 tokens). Everything older is simply cut off.
+  </p>
+  </div>
+  <div class="tab-panel">
+  <p>
+  Older parts of the conversation are replaced by an AI-generated summary. As the conversation grows, the agent periodically uses another LLM call to summarize the oldest messages. This summary is then used as a condensed form of the history, often prefixed to the more recent, verbatim messages.
+  </p>
+  </div>
+</div>
+
+---
+
+For example, keeping the last N turns with ADK involves using a built-in plug-in for an ADK app to limit the context sent to the model. This does not modify the historical events stored in session storage:
+
+```python
+from google.adk.apps import App 
+from google.adk.plugins.context_filter_plugin import ContextFilterPlugin 
+app = App( 
+ name='hello_world_app', 
+ root_agent=agent, 
+ plugins=[ 
+
+# Keep the last 10 turns and the most recent user query. 
+ ContextFilterPlugin(num_invocations_to_keep=10), 
+ ], 
+)
+```
+
+#### Analyze compaction triggers and persistence
+
+Sophisticated compaction strategies aim to reduce cost and latency. Therefore, it is critical to perform expensive operations (like recursive summarization) asynchronously in the background and persist the results."In the background" ensures the client is not kept waiting, and "persistence" ensures that expensive computations are not excessively repeated. Frequently, the agent's memory manager is responsible for both generating and persisting these recursive summaries.
+
+The agent must also keep a record of which events are included in the compacted summary; this prevents the original, more verbose events from being needlessly sent to the LLM. Additionally, the agent must decide when compaction is necessary. The trigger mechanism generally falls into a few distinct categories:
+
+**Count-based triggers**
+
+The conversation is compacted once the conversation exceeds a certain predefined threshold. This approach is often "good enough" for managing context length.
+
+**Time-based triggers**
+
+Compaction is triggered not by the size of the conversation, but by a lack of activity. If a user stops interacting for a set period (e.g., 15 or 30 minutes), the system can run a compaction job in the background.
+
+**Event-based triggers**
+
+The agent decides to trigger compaction when it detects that a specific task, sub-goal, or topic of conversation has concluded.
+
+For example, ADK's `EventsCompactionConfig` can be used to trigger LLM-based summarization after a configured number of turns:
+
+```python
+from google.adk.apps import App 
+from google.adk.apps.app import EventsCompactionConfig 
+app = App( 
+ name='hello_world_app', 
+ root_agent=agent, 
+ events_compaction_config=EventsCompactionConfig( 
+ compaction_interval=5, 
+ overlap_size=1, 
+ ), 
+)
+```
+
+Memory generation is the broad capability of extracting persistent knowledge from a verbose and noisy data source. In this section, a primary example of extracting information from conversation history was covered: session compaction. Compaction distills the verbatim transcript of an entire conversation, extracting key facts and summaries while discarding conversational filler.
+
+---
+
+#### Summary
+
+To effectively manage long-context conversations, systems must shrink conversation histories to fit within context limits, which reduces API costs and latency. Session compaction achieves this through strategies like keeping the last N turns, token-based truncation, or recursive summarization. Finally, to maintain a quick and responsive agent, memory managers must perform these expensive operations asynchronously, triggering them based on token counts, time elapsed, or specific completed events. 
+
+## Test and evaluate memory-enabled agents
+
+Validating the behavior of a memory-enabled agent requires comprehensive quality and evaluation tests. Evaluating an agent's memory is a multi-layered process. Evaluation requires verifying that the agent remembers the right things (quality), finds those memories when needed (retrieval), and uses those memories to accomplish its goals (task success). While academia focuses on reproducible benchmarks, industry evaluation centers on how memory directly impacts the performance and usability of a production agent.
+
+### Measure generation quality
+
+Memory generation quality metrics evaluate the content of the memories themselves, answering the question: `"Is the agent remembering the right things?"`. This is typically measured by comparing the agent's generated memories against a manually created "golden set" of ideal memories:
+
+* **Precision**: Of all the memories the agent created, what percent are accurate & relevant? High precision guards against a "over-eager" memory system that pollutes that knowledgebase with irrelevant knowledge.
+* **Recall:** Of all the relevant facts it should have remembered from the source, what percentage did it capture? High recall ensures that the agent did not miss critical information.
+* **F1-Score:** The harmonic mean of precision & recall, providing a single balanced measure of quality.
+
+#### Measure retrieval performance
+
+Memory retrieval performance metrics evaluate the agent's ability to find the right memory at the right time:
+
+* **Recall@K**: When a memory is needed, is the correct one found within the "top K" retrieved results? This is the primary measure of a retrieval system's accuracy.
+* **Latency**: Retrieval is on the "hot path" of an agent's response. The entire retrieval process must execute within a strict latency budget (e.g. under 200 ms) to avoid degrading user experience.
+
+#### Evaluate end-to-end task success
+
+End-to-end task success metrics are the ultimate test, answering the question: "Does memory actually help the agent perform its job better?". This is measured by evaluating the agent's performance on downstream tasks using its memory, often with an LLM "judge" comparing the final output to a golden answer. The judge determines if the agent's answer was accurate, effectively measuring how well the memory system contributed to the final outcome.
+
+Evaluation serves as both a tool for benchmarking current capabilities and a roadmap for iterative refinement. This dual approach is broken down into the following areas:
+
+Continuous improvement
+
+Diagram illustrating the agent building journey as a continuous cycle of four stages: Build, Evaluate, Deploy, and Monitor, with a feedback loop connecting monitoring back to building and evaluation.
+
+![Agent Building Journey](images/agent-building-journey.png)
+
+Evaluation is not a one-time event; it is an engine for continuous improvement. The memory generation quality and memory retrieval performance metrics, provide the data needed to identify weaknesses and systematically enhance the memory system over time. This iterative process involves establishing a baseline, analyzing failures, tuning the system (e.g., refining prompts, adjusting retrieval algorithms), and reevaluating to measure the impact of changes.
+
+#### Production-readiness and performance
+
+While these quality and retrieval metrics focus on quality, production-readiness also depends on performance. For each evaluation area, it is critical to measure the latency of underlying algorithms and their ability to scale under load. Retrieving memories "on the hot-path" may have a strict, sub-second latency budget. Generation and consolidation, while often asynchronous, must have enough throughput to keep up with user demand. Ultimately, a successful memory system must be intelligent, efficient, and robust for real-world use.
+
+#### Summary
+
+To effectively validate a memory-enabled agent, evaluation must measure generation quality, retrieval performance, and end-to-end task success. Quality metrics like precision and recall ensure the system captures relevant facts accurately. Retrieval performance uses metrics like Recall@K and strict latency budgets to guarantee timely access to memories. Finally, task success metrics determine if the retrieved memories improve the agent's final output, driving continuous, iterative improvement.
+
+### Consider the architectural pillars of memory
+
+Transitioning a memory-enabled agent from prototype to production demands a focus on enterprise-grade architectural concerns, specifically scalability, resilience, and security. A production-grade system must be designed for enterprise-level robustness rather than just intelligence. 
+
+To manage these complex requirements, development efforts should focus on the following three architectural pillars:
+
+**Decoupling memory processing**
+
+To ensure the user experience is never blocked by computationally expensive memory generation, a robust architecture must decouple memory processing from the main application logic. This is typically implemented via direct, non-blocking API calls to a dedicated memory service. 
+
+This service-based approach ensures that failures or latency in the memory pipeline do not directly impact the user-facing application. This design also informs the choice between:
+
+* **Online (real-time) generation:** Ideal for conversational freshness.
+* **Offline (batch) processing:** Useful for populating the system from historical data.
+
+**Resilience and scalability**
+
+As an application grows, the memory system must handle high-frequency events without failure. Systems must prevent deadlocks or race conditions when concurrent requests try to modify the same memory. Mitigation strategies include transactional database operations or optimistic locking, though these can introduce queuing or throttling. A robust message queue is essential to buffer high volumes of events and prevent the memory generation service from being overwhelmed.
+
+Furthermore, the memory service must be resilient to transient errors. If an LLM call fails, the system should use a retry mechanism with exponential backoff and route persistent failures to a dead-letter queue for analysis.
+
+**Data consistency and replication**
+
+For global applications, the memory manager must use a database with built-in multi-region replication to ensure low latency and high availability. Because consolidation requires a single, transactionally consistent view of the data to prevent conflicts, client-side replication is not feasible. 
+
+The memory system must handle replication internally, presenting a single, logical datastore to the developer while ensuring the underlying knowledge base is globally consistent. Managed memory systems, such as Memory Bank on Gemini platform, should assist in addressing these production considerations, allowing developers to focus on core agent logic.
+
+#### Summary
+
+To support enterprise-scale production, memory-enabled agents must decouple memory generation from application logic using non-blocking, service-based architectures. System resilience is maintained through robust message queuing, retry mechanisms with exponential backoff, and internal handling of multi-region replication to ensure data consistency. Ultimately, these architectural patterns guarantee that a memory system remains scalable, performant, and reliable under high-frequency, concurrent demand.
+
+### Mitigate privacy and security risks
+
+Memories are derived from and include user data, requiring stringent privacy and security controls. To maintain integrity and protect sensitive information, production systems must implement the following safeguards:
+
+* **Enforce data isolation:** Strictly isolate memory at the user or tenant level. Use restrictive access control lists (ACLs) to ensure an agent serving one user never accesses the memories of another.
+* **Grant user control:** Provide users with programmatic control to opt out of memory generation. Users must also be able to request the deletion of all personal files from the archive.
+* **Redact sensitive information (PII):** Meticulously redact personal information (PII) from data. This ensures knowledge is saved without creating a liability.
+* **Validate and sanitize data:** Validating and sanitizing information before committing it to long term memory. Use safeguards like Model Armor to prevent malicious users from corrupting persistent knowledge through prompt injection (also known as memory poisioning).
+* **Anonymize shared memory:** Perform rigorous anonymization for shared memories. This prevents sensitive information from leaking across user boundaries and mitigates exfiltration risks.
+
+#### Control access with IAM conditions
+
+To technically enforce data isolation principles at the infrastructure level, you can leverage Identity and Access Management (IAM) controls. By default, sessions IAM permissions are at the project level. Let’s explore how to use IAM Conditions to control more granular access to Gemini platform sessions and memory resources.
+
+You can apply IAM Conditions to all kinds of principals, including users of your project and service accounts. That way you can restrict access to your sessions and events so that a user can only access their own information, or so developers can only view certain session and memory resources without special permission grants.
+
+<div class="md-tabs">
+  <input type="radio" name="restricting-access" id="tab-restricting-access-1" checked>
+  <label for="tab-restricting-access-1">Restrict Access to Sessions</label>
+  <input type="radio" name="restricting-access" id="tab-restricting-access-2">
+  <label for="tab-restricting-access-2">Restrict Access to Memories</label>
+  <div class="tab-panel">
+
+You can control access to sessions based on the userId string within the session resource using the API attribute `[aiplatform.googleapis.com/sessionUserId]` with an expression written in Common Expression Language. User ID is an arbitrary string that is provided when creating sessions, like `userId = "userA"`.
+
+Example to grant read access to sessions with exact user ID match:
+
+```bash
+gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+    --member="user:userA@gmail.com" \
+    --role="roles/aiplatform.sessionViewer" \
+    --condition="title=Session Access Condition,
+     expression=api.getAttribute('aiplatform.googleapis.com/sessionUserId', '') == 'userA'"
+```
+
+For more information, see [Specialized Session IAM roles](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/sessions/iam-conditions#session-roles).
+  </div>
+  <div class="tab-panel">
+
+You can control access to memories based on the scope field within a memory resource using the API attribute `[aiplatform.googleapis.com/memoryScope]` with an expression written in Common Expression Language. Scope is an arbitrary dictionary that is provided when creating or generating memories, like `{'user_id': '123'}`, that lets you organize which memories belong to which group. 
+
+
+Example to grant read access to memories with exact user ID match:
+
+```bash
+gcloud projects add-iam-policy-binding YOUR_PROJECT_ID \
+    --member="user:userA@gmail.com" \
+    --role="roles/aiplatform.sessionViewer" \
+    --condition="title=Memory Access Condition,
+     expression=api.getAttribute('aiplatform.googleapis.com/memoryScope', {}) == {'userId': 'userA'}"
+```
+
+For more information, see [Specialized Memory Bank IAM roles](https://docs.cloud.google.com/gemini-enterprise-agent-platform/scale/memory-bank/iam-conditions#memory-roles).
+  </div>
+</div>
+
+
+---
+
+#### Summary
+
+Memory systems require robust data isolation via ACLs and granular user controls for data opt-out and deletion. Protecting the knowledge base also involves redacting PII, anonymizing shared procedural memories, and using sanitization tools to prevent memory poisoning and prompt injection. To technically enforce these boundaries, you can apply IAM Conditions using Common Expression Language. Restricting access based on the userId attribute for sessions and the scope attribute for memory ensures that users and service accounts only interact with authorized information. 
+
+---
+
+
+
+
+
+
+
+
+
 
 
