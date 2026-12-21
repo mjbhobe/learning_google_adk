@@ -369,64 +369,292 @@ When you start a [New experiment](https://docs.cloud.google.com/gemini-enterpris
 ![New Experiment Flow](images/gc_new_experiment_flow.jpg)
 
 ### Authoring and reusing custom metrics
+
 The predefined metrics cover common dimensions, but your agent may need a check they do not provide, such as a tone rule for support replies. This lesson shows how to author a custom metric in the console, how to choose between a judge-based and a code-based metric, and how the registry makes it reusable.
 
-Authoring a custom metric in the console
+#### Authoring a custom metric in the console
 
 When no predefined metric covers your criterion, you author your own. A tone check is a common example: support replies should stay calm and professional under pressure, and no predefined metric grades that. You author the metric in the console, without any coding.
 
 You start in the New metric dialog on the Metrics tab and choose Custom LLM metric or Custom code metric. For an LLM metric, the Sample buttons seed a starter rubric: an instruction, a set of named criteria such as Clarity or Excitement, and a rating-score ladder. You then edit that rubric to fit your goal.
 
 
+![In the New metric dialog, the Sample button seeds the rubric for a Custom LLM metric.](images/M4_L2_new-metric-dialog.jpg)
 
-In the New metric dialog, the Sample button seeds the rubric for a Custom LLM metric.
-
-Choosing a judge-based versus a code-based custom metric
+#### Choosing a judge-based versus a code-based custom metric
 
 A custom LLM metric uses a judge model to grade against a rubric, which suits subjective criteria. A custom code metric runs a deterministic Python check, which suits objective, repeatable conditions.
 
 Choose by asking whether the criterion is a judgement call or a definite pass-or-fail rule. Both register through the same New metric dialog and live in the same registry, so you can mix them in one evaluation.
 
-Custom LLM metric
+| | **Custom LLM metric** | **Custom code metric** |
+| :-: | :-: | :-: |
+| Grades with | A judge model against a rubric | A deterministic Python check |
+| Best for | Subjective criteria, judgement calls | Objective, repeatable conditions |
+| Example | Scoring tone against a rubric | Confirming a tool returned a structured result |
 
-Custom code metric
+> [!Tip]
+> When a criterion has one correct answer you could verify in code, choose a custom code metric. Reserve the judge model for criteria that genuinely need judgment.
 
-Grades with
-
-A judge model against a rubric
-
-A deterministic Python check
-
-Best for
-
-Subjective criteria, judgement calls
-
-Objective, repeatable conditions
-
-Example
-
-Scoring tone against a rubric
-
-Confirming a tool returned a structured result
-
-Tip: When a criterion has one correct answer you could verify in code, choose a custom code metric. Reserve the judge model for criteria that genuinely need judgment.
-
-Define once, reuse everywhere
+#### Define once, reuse everywhere
 
 The point of the registry is reuse.
 
 A metric you register once applies to both offline evaluations and online monitors, so you do not redefine criteria per run.
 
-
-
-One registered metric feeds both offline evaluations and online monitors, so you define it once.
-
-
-Once a custom metric is in the registry, every evaluation and monitor can use it.
+| | |
+|:--|:--|
+|![One registered metric feeds both offline evaluations and online monitors, so you define it once.](images/M4_L2_register-reuse.png)| One registered metric feeds both offline evaluations and online monitors, so you define it once.<br/><br/>Once a custom metric is in the registry, every evaluation and monitor can use it.|
 
 To create a variant of an existing metric, use More options > Duplicate and edit the copy, rather than changing a metric that other runs may depend on.
 
+### Run offline evaluations and analyze the results
+
+This module shows how to score historical data in bulk, run an ad-hoc check on a single conversation, and read the results without being overwhelmed by data. By now you have eval cases, traces, and a set of metrics; this is where you turn them into scores and act on them. You work with the course's running example, the Google Cloud Support agent.
+
+Offline evaluation scores data you already have. This lesson covers the two ways to run it: a bulk run that scores many traces or sessions, and an ad-hoc run that scores a single one.
+
+#### Launch bulk evaluation
+
+A bulk evaluation scores many captured traces or sessions at once, so you measure the agent's quality across a version or a time window rather than one response. It is a bulk run because you select many items at the wizard's filter step.
+
+1. You start it with the `New Experiment` wizard on the `Evaluation page`. The wizard offers three data sources: Traces, Sessions, and Simulate sessions.
+2. For data you already have, pick `Traces or Sessions`: a trace is one turn, a session is a whole conversation.
+3. `Filter to what you want graded`, for example by Version or a time window, then select the IDs.
+4. Give a `Cloud Storage URI` in the Output private data path field for the results.
+5. The `four core metrics` are added by default, and you adjust them before you run.
+
+![Pick Traces or Sessions, filter by version or time, then select the IDs to grade.](images/M1_L2_new-evaluation.png)
+
+> [!Tip] 
+> Choose the Sessions tab when the behavior you care about plays out across turns. The Traces tab grades a single turn.
+
+#### Run an ad-hoc evaluation on a single trace or session
+
+Some failures show up only across a whole conversation: a wrong assumption compounds over several turns while each response looks reasonable on its own. To grade one such conversation on demand, use the ad-hoc Evaluate action rather than a full bulk run.
+
+1. You reach it from the agent's Traces tab.
+2. Open Session view, which lists every captured conversation, select one, and on its detail panel open the Evaluation sub-tab, then click Evaluate.
+3. The Agent Multi-turn Task Success metric is what catches conversation-level failures here: it scores whether the conversation reached its goal, so a problem that only emerges across turns shows up as a low session score.
+
+![The Sessions tab lists captured conversations. Open one and use its Evaluation tab to grade the whole session on demand.](images/M5_L1_sessions-list.png)
+
+### Read and triage results in the console
+
+A bulk run can produce hundreds of scores, so you need a way to find the failures fast and explain them. This lesson shows how to read a finished run in the evaluation report, open a failing case for its verdicts, and backtrack a failing score to the exact turn.
+
+#### Triage a run in the evaluation report
+
+The evaluation report for a completed run opens with summary metrics, the aggregate scores across all eval cases, so the agent's weakest dimensions stand out before you read a single case.
+
+From the summary you drill into the per-case results, the individual conversations behind the run-wide scores. This takes you from one number to the specific cases worth opening, so a large run stays manageable.
+
+![Summary metrics first, then per-case results to find the cases to investigate.](images/M5_L2_evals-worksheet.png)
+
+#### Open a failing case for verdicts and rationale
+
+A score tells you a case failed. The per-case results tell you why. How a verdict reads depends on the metric type. An adaptive rubric metric generates a unique set of pass-or-fail rubrics per case, while a static rubric metric applies one fixed scoring scheme to every case.
+
+* An adaptive rubric metric like Agent Multi-turn Task Success reports a passing rate over its auto-generated rubrics. Each rubric carries a Pass or Fail verdict and a natural-language rationale that explains the judge model's reasoning.
+* A static rubric metric like Agent Hallucination or Safety returns a single 0-to-1 score plus an explanation.
+
+From any failing row, you can open the trace and read the conversation in context.
+
+![Per-rubric Pass or Fail verdicts and the judge’s rationale for a failing case.](images/M5_L2_result-details.png)
+
+#### Trace a failure to its turn, and troubleshoot empty results
+
+The trace holds the detailed record. You follow a failing score from the report into the trace, then backtrack the conversation to the root turn where the agent went wrong. This is the deepest level of triage: the report flags the case, the per-case results name the rubric, and the trace shows the turn.
+
+When a run returns no scores at all, the common cause is missing telemetry, not the engine. Check whether the agent span carries its required attributes, such as `gen_ai.agent.name` and `gen_ai.conversation.id`, by opening the same trace in Cloud Trace.
+
+![Drill from a failing score to its turn. If scores are missing, verify the span’s required attributes first.](images/M5_L2_trace-to-turn.png)
+
+> [!Note]
+> Before you re-run an evaluation that returned nothing, confirm the Cloud Storage output path is set and your environment is authenticated.
+
+## Monitoring live agents and alerting on quality drift
+
+Offline evaluation tells you how an agent version scores against a fixed suite. Production is different: user behavior shifts and data changes, so quality drifts even when the model is unchanged. This module shows how to score real production traffic on a schedule with online monitoring, view the results in the dashboard, and get paged when a score slips. You work with the course's running example, a Google Cloud Support agent now serving live users.
+
+### Set up online monitors for live traffic
+
+This lesson shows how to create an online monitor with filters and sampling, how to confirm it is scoring traffic when it returns nothing, and how to operate it over time.
+
+#### Create an online monitor with filters and sampling
+
+An online monitor runs a scheduled loop. It queries a sample of traces from Cloud Trace and Cloud Logging, evaluates them with your configured metrics, and reports the scores. So you catch quality drift as a falling score before it becomes a support escalation. You build one with the New monitor form on the Online monitors tab.
+
+The form has three parts:
+
+<div class="md-tabs">
+  <input type="radio" name="online-monitors" id="tab-online-monitors-1" checked>
+  <label for="tab-online-monitors-1">In Filter</label>
+  <input type="radio" name="online-monitors" id="tab-online-monitors-2">
+  <label for="tab-online-monitors-2">In Metrics</label>
+  <input type="radio" name="online-monitors" id="tab-online-monitors-3">
+  <label for="tab-online-monitors-3">In Sampling</label>
+  <div class="tab-panel">  
+
+In Filter, choose the Agent engine to monitor (the console's name for your deployed Agent Runtime), then either score All traces or set Filter criteria such as Duration > 2 or token usage. The Initial Inspection timeframe previews which production traces the filter would match before you commit.
+
+![Funnel](images/funnel.png)
+
+  </div>
+  <div class="tab-panel">  
+
+In Metrics, add the metrics to track, such as Safety or Agent Multi-turn Task Success.
+
+![Checklists](images/checklists.png)
+
+  </div>
+  <div class="tab-panel">  
+
+In Sampling, set a Sampling percentage and a Max samples per run cap to control how much traffic gets scored.
+
+![Web Traffic](images/web_traffic.png)
+
+  </div>
+</div>
+
+![The New monitor form, with Filter criteria](images/M6_L1_create-monitor.png)
+
+> [!Warning]
+> A monitor runs as an OnlineEvaluator resource under the project service account, and anyone who can create one can attach it to any agent in the project. Restrict monitor creation to authorized admins.
+
+> [!Tip] 
+> Sampling percentage is your primary cost control. Scoring every trace is expensive, so score a fraction and cap it with Max samples per run.
+
+#### Verify and troubleshoot an empty monitor
+
+A monitor with no scores usually means a filter or telemetry gap, so confirm it is working before you trust an empty dashboard. Three checks isolate the cause.
+
+<div class="md-tabs">
+  <input type="radio" name="verify-monitor" id="tab-verify-monitor-1" checked>
+  <label for="tab-verify-monitor-1">Verify Telemetry</label>
+  <input type="radio" name="verify-monitor" id="tab-verify-monitor-2">
+  <label for="tab-verify-monitor-2">Re-check The Filter</label>
+  <input type="radio" name="verify-monitor" id="tab-verify-monitor-3">
+  <label for="tab-verify-monitor-3">Read the Diagnostic Logs</label>
+  <div class="tab-panel">  
+
+First, verify telemetry. Live traces must carry the `gen_ai` attributes Gemini platform reads: the invoke agent span's` gen_ai.agent.name` and `gen_ai.conversation.id`, and the inference event's `gen_ai.input.messages` and `gen_ai.output.messages`.
+
+Module 2 covers the full contract. Confirm they are present by opening a live trace in Cloud Trace.
+
+  </div>
+  <div class="tab-panel">  
+
+Second, re-check the filter with Initial Inspection to confirm it matches recent production traffic.
+
+An empty monitor is most often a filter that is too narrow.
+
+  </div>
+  <div class="tab-panel">  
+
+Third, read the diagnostic logs. A monitor writes errors to Cloud Logging. In Logs Explorer, filter to the `OnlineEvaluator` resource and set the severity to Error.
+
+Narrow to one monitor with `resource.labels.online_evaluator`, or scope to a trace or agent with `labels.trace` or `labels.reasoning_engine_id`.
+
+Each error entry carries an `error.type` and an `error.message` that name the cause, such as a metric with a misconfigured score range.
+
+  </div>
+</div>
+
+![An online monitor’s error logs in Logs Explorer: error.type and error.message name the failure](images/M6_L1_monitor-logs.png)
+
+####  Manage a running monitor
+
+A monitor is a long-lived resource you operate over time, not a one-shot run, so the Online monitors list gives you controls through More options on each row.
+
+**Pause and resume**
+
+The Pause option temporarily stops a monitor without losing its configuration, making it ideal during incidents. Resume reactivates the monitor, restoring its functionality seamlessly.
+
+**Duplicate monitors**
+
+Duplicate creates a similar monitor with pre-filled settings, useful when deploying a new agent version. Ensure to check the cloned filter to avoid carrying over any undesired configurations.
+
+**Create alerting policies**
+
+The Create alerting policy option allows you to link a quality alert to the monitor, enhancing its functionality by providing timely notifications.
+
+**View sampled traces**
+
+In the Sampled traces column, the View traces option directs you to the monitor's filtered traffic in the Traces tab. Here, you can analyze the exact conversations associated with low scores.
+
+![Managing a running monitor with the More options menu and the View traces link.](images/M6_L1_manage-monitor.png)
+
+![Where View traces lands. The monitor’s sampled traffic appears in the Traces tab, each trace scored on its evaluation metrics.](images/M6_L1_view-traces.png)
+
+### Read production quality in the dashboard and per trace
+
+A running monitor writes scores, but scores only help once you can see the trend and drop into the conversation behind a dip. This lesson shows how to read aggregate quality over time across your monitors, then open a single trace to read its score and the judge's rationale.
+
+#### Track scores over time in the evaluation dashboard
+
+The evaluation dashboard plots quality as a time series, so you spot a slow decline before users complain. You find it under a deployed agent's Dashboard tab, in the Evaluation subsection. It charts each configured metric across your monitors over the timeframe you pick, such as response quality, safety, hallucination, and tool use quality.
+
+<span style="font-size: 1.25em;">The signal to read is a dip in a metric line: <span style="color: cornflowerblue;">it points you at a change or a period</span> that introduced the drop.</span>
+
+When no monitor is active, the subsection shows a zero state that flags the coverage gap and prompts you to start monitoring.
+
+![The Dashboard Evaluation subsection charts each metric over time, one line per online monitor.](images/M6_L2_scores-over-time.png)
+
+#### Inspect evaluation results for a single trace
+
+|||
+|:--|:--|
+|![Chart](images/chart-decline.png)|When a trend line dips, you drop from the aggregate view to one conversation to see the score and the judge’s rationale behind it. You read this on the Evaluation tab of the trace detail panel, opened from a session or trace in the agent’s Traces tab.|
+
+The tab shows the per-metric scores and the rationale for that specific conversation. There you confirm whether a low dashboard score reflects a real behavior problem or noise. The rationale names the turn behind the score, so you tie a drifting metric to the failing interaction. This is the same per-trace [evaluation results](https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/view-results) view you use after offline runs.
+
+![Reading per-metric scores and the judge’s rationale for one production conversation.](images/M6_L2_per-trace-eval.png)
+
+### Alert on quality drift
+
+# << -- continue from here -- >>
+A trend chart only helps if someone’s looking at it, so you turn a drifting score into an automatic alert. In this lesson, you’ll learn how to create a quality alert, and how to wire one to a notification channel.
+
+Choose how you create a quality alert
+
+Quality alerts (opens in a new tab)offer three paths to create one, and the right one depends on whether you want broad guardrails, targeted control, or version-controlled policy.
+
+Click each flashcard to learn more.
+
+
+Click to flip
+Broad coverage
+
+
+
+Click to flip
+Targeted control
+
+
+
+Click to flip
+Version-controlled policy
 
 
 
 
+A common pattern is to start with Recommended Alerts for a baseline, then add a per-monitor policy on the task-success metric where you need tighter control.
+
+Configure an alert that fires on real drift
+
+You wire an alert by picking an alerting-policy template, from either the Recommended Alerts modal or a per-monitor Create alerting policy flow, then attaching Notification Channels so it reaches Slack, email, or Pub/Sub. 
+
+If you leave Use notification channels unchecked, the policy still records incidents you can review on the Monitoring > Alerting page, but it pages no one. Each incident carries the originating monitor's labels, so you can trace an alert back to the conversations that caused the drift and read them in the per-trace view.
+
+
+
+Selecting per-metric alerting policy templates and attaching a notification channel.
+
+
+
+Once created, the policy appears under Cloud Monitoring > Alerting, where you can enable, disable, or edit it.
+
+Together, these pieces make production quality observable. A monitor scores live traffic, the dashboard and per-trace views show where quality moves, and an alerting policy pages you when a score drifts. What this module does not cover is what to do once an alert fires.
+
+That is the next Module, where you cluster the failures behind a drop, backtrack them to the turn that caused them, and close the loop with a verified fix.
