@@ -29,12 +29,12 @@ This uncertainty introduces three core challenges when you evaluate generative A
 These challenges appear as distinct failure modes in applications using generative AI models:
 
 <div class="md-tabs">
-  <input type="radio" name="platform-capabilities" id="tab-plat-capab-1" checked>
-  <label for="tab-plat-capab-1">Hallucinations</label>
-  <input type="radio" name="platform-capabilities" id="tab-plat-capab-2">
+  <input type="radio" name="platform-capabilities" id="tab-platform-capabilities-1" checked>
+  <label for="tab-platform-capabilities-1">Hallucinations</label>
+  <input type="radio" name="platform-capabilities" id="tab-platform-capabilities-2">
   <label for="tab-plat-capab-2">Sycophancy</label>
-  <input type="radio" name="platform-capabilities" id="tab-plat-capab-3">
-  <label for="tab-plat-capab-3">Instruction Drift</label>
+  <input type="radio" name="platform-capabilities" id="tab-platform-capabilities-3">
+  <label for="tab-platform-capabilities-3">Instruction Drift</label>
   <div class="tab-panel">  
     <p>The model generates factually incorrect but highly plausible assertions.</p>
   </div>
@@ -55,7 +55,6 @@ Without quantitative evaluation, you're essentially flying blind. You have no sy
 #### Evaluation as risk management 
 
 Organizations adopt generative AI to hit specific targets. 
-
 
 However, launching probabilistic models without solid evaluation invites major business risks. If a generative system or agent underperforms, your team risks missing key performance indicators (KPIs). That shortfall quickly turns a promising AI initiative into a costly, failed investment.
 
@@ -93,3 +92,823 @@ As generative models improve, their capabilities do not scale uniformly. This be
 The first generation of useful coding agents is a great example of this phenomenon. Generative AI models got good at producing code that passed a test case far more quickly than they got good at producing code that was highly readable or easy to maintain.
 
 So while "code function" represents one capability generative AI models have come to excel at, "code quality" represents a different but closely related capability that has lagged behind.
+
+### Exploring evaluation-driven development
+
+In this lesson, you'll learn how the development lifecycle of generative and agentic systems is driven by evaluation.
+
+Building generative and agentic systems requires moving away from traditional pass-fail testing because model outputs are probabilistic. Instead, an iterative, evaluation-driven development lifecycle guides your progress.
+
+In this lesson, you'll trace the six stages of development, from setting initial goals to monitoring production, using an e-commerce chatbot walkthrough.
+
+Finally, you'll see how evaluation evolves as your application grows. You'll track the shift from early qualitative "vibe checks" to system-level offline simulations and online telemetry. Along the way, you'll learn how real-world failure logs feed back into offline golden datasets for continuous optimization.
+
+#### Evaluation as the engine of the gen AI development lifecycle 
+
+Traditional software development is deterministic. You write code, compile it, and run unit tests with binary assertions. The code either works or it does not. Testing is a validation gate that you run after the code is written.
+
+Building generative and agentic systems is fundamentally different because models are probabilistic. The exact same prompt can yield different outputs on back-to-back runs. Because of this uncertainty, traditional binary tests fall short. Relying on them leads to random test failures or missed regressions.
+
+Instead, developing generative and agentic systems requires an iterative loop driven by quantitative measurement. Evaluation is never just a final checkpoint. It serves as the engine powering every phase of design and optimization.
+
+The development lifecycle for generative and agentic systems consists of six distinct stages. Let's explore these now.
+
+**1. Organizational goals**
+
+Define and/or identify the organizational priorities and goals that your generative or agentic system will help achieve. What value should the system deliver to the organization and the organization's customers?
+
+**2. Map KPIs to model metrics agent capabilities**
+
+Translate high-level organizational goals into measurable evaluation metrics you can collect from your generative or agentic system. Early on, it's more important to determine what you can measure rather than determining the exact target values for these metrics.
+
+**3. Design and build**
+
+Select foundation models, construct prompts, build agents, design the system architecture, and perform initial vibe checks.
+
+**4. Evaluate**
+
+Run evaluations on your system to establish a baseline quality score.
+
+**5. Optimize and hill climb**
+
+Adjust prompts, change models, modify agents, tune parameters, modify the system architecture, systematically measuring improvements against previous changes.
+
+**6. Deploy and monitor**
+
+Release the system to production and track real-world performance, user feedback, and capability drift.
+
+#### Walk-through: A lifecycle in action 
+
+To experience how this lifecycle works in practice, follow a project team building a customer support chatbot for an e-commerce platform. The chatbot handles return and refund requests.
+
+<div class="md-tabs">
+  <input type="radio" name="lifecycle-in-action" id="tab-lifecycle-in-action-1" checked>
+  <label for="tab-lifecycle-in-action-1">Organizational Goals</label>
+  <input type="radio" name="lifecycle-in-action" id="tab-lifecycle-in-action-2">
+  <label for="tab-lifecycle-in-action-2">Map KPIs to Agent Capabilities</label>
+  <input type="radio" name="lifecycle-in-action" id="tab-lifecycle-in-action-3">
+  <label for="tab-lifecycle-in-action-3">Design and Rebuild</label>
+  <input type="radio" name="lifecycle-in-action" id="tab-lifecycle-in-action-4">
+  <label for="tab-lifecycle-in-action-4">Evaluate</label>
+  <input type="radio" name="lifecycle-in-action" id="tab-lifecycle-in-action-5">
+  <label for="tab-lifecycle-in-action-5">Optimize and hill climb</label>
+  <input type="radio" name="lifecycle-in-action" id="tab-lifecycle-in-action-6">
+  <label for="tab-lifecycle-in-action-6">Deploy and Monitor</label>
+  <div class="tab-panel">  
+
+The team begins by identifying an **organizational priority** to process refunds faster, along with a key performance indicator (KPI) for the support team on high customer satisfaction survey scores.
+
+This leads them to define a KPI for the e-commerce team: **Auto-resolve 30% of return requests within 2 hours while keeping customer satisfaction above 4.5/5**. Notice that this is an organizational goal, not a model metric.
+
+  </div>
+  <div class="tab-panel">  
+
+Next, the team **maps this organizational KPI to technical agent characteristics of a generative or agentic system** that they can measure and hill climb.
+
+They decide that to auto-resolve refunds and returns safely and maintain satisfaction, the model must achieve:
+
+* **High classification** accuracy for return requests.
+* **Low errors** when calculating refund amounts.
+* **Quick escalation to a human support agent** for questions the chatbot cannot answer.
+* **Pleasant chatbot interactions** for users.
+
+  </div>
+  <div class="tab-panel">  
+
+The team chooses a base model and drafts an initial prompt, doing `"vibe"` checks on the chatbot quality. The outputs reveal major issues with determining if a product is eligible for return along with how much to refund customers.
+
+The team then pivots to an `agentic architecture` to separate the refund and return flows into multiple subagents. `Vibe testing` suggests the system is improving, but because of the cost of the errors and the risk to customer satisfaction, the team decides that a `fully automated chatbot is too risky` for initial launch.
+
+They do `additional experiments`, and further vibe testing leads the team to believe they can reliably identify when a refund or return request is made by a customer.
+
+They `redesign the system architecture` from fully automated into a `partially human-in-the-loop` system, where the chatbot gathers information for the return or refund request, but everything is surfaced to a `human support rep for confirmation` and possible intervention before a refund is issued or a return accepted.
+
+  </div>
+  <div class="tab-panel">  
+
+The team gathers `"golden"` historical data of refunds and returns from the human chat support agents, to help identify edge cases and different scenarios to test the chatbot. This data helps the team build a `data simulator`, which they continually monitor against manual and automated checks for correctness.
+
+The team also builds a `rubric` (a structured task to evaluate open-ended outputs) on chatbot helpfulness and validates the rubric with human annotators before scaling up usage of the rubric with `autoraters` (an automated system, typically a foundation model itself, used to evaluate, score, or critique the outputs of another generative AI application).
+
+This leads the team to discover that some `impolite customer behavior and strange requests` cause the chatbot to go off the rails. The team returns to the `Design and build` stage to incorporate more guardrails to handle these cases.
+
+The team develops a `formal pre-launch evaluation plan to measure the chatbot's performance`, to make sure the organizational KPIs are going to be met:
+
+* **Simulation:** Details on how simulated evaluation data will be generated, how relevancy will be ensured, and how humans will partially review the simulated data to ensure quality.
+* **Helpfulness autorater:** A rubric of chatbot helpfulness, used by autoraters, validated by humans. Thresholds for helpfulness rubric scores must be met before launch.
+* **Refund and return correctness:** An annotation workflow (primarily LLM-based, with some human oversight) of random simulated chats to check for correct return and refund determinations and calculations, with thresholds for return determination precision and recall and refund calculation mean average error that must be met before launch.
+* **Chatbot-to-human handoff:** An annotation workflow (primarily LLM-based, with some human oversight) of random simulated chats to measure precision and recall of human-chatbot handoffs, with thresholds to be met before launch.
+* **Guardrails, regressions, and edge cases:** A manually created test set to check the function of specific guardrails, other edge cases, and regressions the team has noticed in the past, with a pass rate of 100% required prior to launch.
+* **Customer satisfaction:** A plan to perform an A/B test on a cohort of customers to look for drift in customer satisfaction surveys.
+
+  </div>
+  <div class="tab-panel">  
+
+With their pre-launch evaluation plan established, the team runs their first full `baseline test on simulated data`.
+
+The results reveal that while refund and return functionality is adequate, guardrails are respected, and the chatbot is helpful enough, the `chatbot fails to meet the pre-launch required thresholds for return request classification accuracy and handoff precision` (it often fails to escalate complex requests or escalates too slowly).
+
+To optimize performance, the team `adjusts the instructions for the routing agent and refines the escalation triggers in the prompt`. After making these changes, they `run the evaluation suite again`. The new scores show a significant `positive delta`.
+
+The team runs an `A/B test`, and finds that the customer satisfaction surveys are lower than expected. They analyze the chat logs and return to their `helpfulness rubric`, doing additional rounds of rubric development with `human agreement testing`. They also test the rubric to make sure the `autorater` applies it consistently.
+
+This lets them `hillclimb their system instructions` effectively, and a subsequent A/B test shows that customer satisfaction is now close to their `target KPI`, and they decide to `launch`.
+
+  </div>
+  <div class="tab-panel">  
+
+Once in production, the team implements their post-launch evaluation plan to monitor the live system:
+
+* **Agent correction rates:** They track how often support reps edit the bot's gathered return details or override its refund determinations before confirming the transaction. A spike in corrections signals a need to re-evaluate the prompts.
+* **Helpfulness monitoring:** They run the helpfulness autorater daily on sampled production chats, backed by weekly human audits of a random cohort to ensure the autorater remains calibrated to human judgment.
+* **Failure loop feed:** They review chats that resulted in low satisfaction scores or unexpected human escalations, extracting those difficult queries and adding them to their offline golden test dataset. This ensures their offline evaluations evolve alongside real-world customer behavior.
+
+  </div>   
+</div>
+
+#### Shifting evaluation objectives across stages
+
+Your evaluation strategy must evolve as your system transitions from a rough prototype to a live production application. What you measure, how you measure it, and who performs the evaluation will shift dramatically across the lifecycle.
+
+Understanding these shifts prevents two common mistakes, namely:
+
+1. Over-engineering evaluations too early (which slows down initial prototyping)
+2. Relying on informal "vibe checks" too late (which leads to catastrophic production failures)
+
+The progression of an evaluation strategy is defined by three key transitions.
+
+<div class="md-tabs">
+  <input type="radio" name="evaluation-strategy" id="tab-evaluation-strategy-1" checked>
+  <label for="tab-evaluation-strategy-1">From Qualitative vibes to Quantitative metrics</label>
+  <input type="radio" name="evaluation-strategy" id="tab-evaluation-strategy-2">
+  <label for="tab-evaluation-strategy-2">From Component evaluation to system-level evaluation</label>
+  <input type="radio" name="evaluation-strategy" id="tab-evaluation-strategy-3">
+  <label for="tab-evaluation-strategy-3">From Offline Simulation to Online</label>
+  <div class="tab-panel">  
+
+* **During prototyping (design, build, and redesign):** Your goal is speed and exploration. You select base models, test prompt options, experiment with agent flows, and run basic "vibe checks" on a handful of sample queries. If the model fails basic math or return classification, you don't need a 100-ticket test suite or simulated data to tell you to make a change; the quick vibe check is enough to justify redesigning your agent or selecting a different base model.
+* **During testing (evaluate, optimize, and hill climb):** You must transition to rigorous, repeatable metrics. Making prompt changes based on informal vibe checks is highly risky. A prompt tweak that fixes one edge case may silently cause regressions across dozens of others. You must run systematic tests to obtain numerical scores that show the true impact of system modifications.
+
+  </div>
+  <div class="tab-panel">  
+
+* **Early stages:** You focus on evaluating individual components in isolation. For example, you might test if a specific prompt can extract a product ID from an invoice, or if a model can accurately use the right tool to calculate a 15% restocking fee.
+* **Pre-launch stages:** You must evaluate the system as a whole. In the customer support chatbot example, this means evaluating how the routing agent, the refund calculation subagent, and the escalation logic function together. You measure system-level metrics, rather than just component correctness.
+
+  </div>
+  <div class="tab-panel">  
+
+* **Pre-launch (offline):** You evaluate in a controlled sandbox. You can afford to use high-latency, high-cost evaluation methodologies, such as running Large Language Model (LLM)-as-a-judge autoraters on every test transcript or employing human annotators to manually review outputs.
+* **Post-launch (online):** You must evaluate against real-world constraints. Once the system is live, you cannot run expensive LLM-as-a-judge autoraters on billions of tokens of data in real time. Instead, you shift to more lightweight online telemetry, prioritizing the collection of logged data you already have rather than using models or humans to evaluate everything.
+
+  </div>
+</div>
+
+The following table details how these evaluation concerns map across the development lifecycle.
+
+| **Lifecycle phase and primary goal** | **Evaluation focus** | **Primary evaluator** | **Evaluation datasets and tools** |
+| :--- | :--- | :--- | :--- |
+| Design: Assess feasibility, choose model/architecture, determine system agency (automated versus human-in-the-loop) | Base model capabilities, appropriateness of design choices, raw capability limits | Developers doing manual, ad-hoc testing | Ad-hoc user queries, developer vibe checks, informal datasets, existing datasets |
+| Evaluate: Verify system readiness, establish quality baseline, set pre-launch gates | System correctness, rubric-based helpfulness, safety/compliance guardrails | Hybrid: Human annotators, autoraters | Stable golden datasets, validated simulated data, validated rubrics |
+| Optimize/hill climb: Measure the relative impact of modifications and ensure no regressions | Positive quality deltas (improvement versus baseline), trade-offs between quality, latency, and cost | Automated scripts and autoraters comparing run-to-run changes | Golden datasets, regression test suites, validated simulated data, validated rubrics |
+| Deploy and monitor: Detect real-world performance drift, identify emergent bugs, and gather new edge cases | Production telemetry, agent correction rates, user feedback and behavior, drift in usage patterns | Live users, support agents, logging systems | Sampled real production logs, monitoring dashboards, alerting systems, user feedback and surveys |
+
+### Apply Core Evaluation Methodologies
+
+#### Core Evaluation Methodologies
+
+| **Methodology** | **Speed and cost** | **Primary applications** | **Core limitations** |
+| :--- | :--- | :--- | :--- |
+| **Deterministic metrics** | Real-time (milliseconds); near-zero cost | Schema validation, latency tracking, mathematical correctness | Cannot Evaluate semantic nuance; suffers from the single ground truth trap |
+| **Human computation** | Slow (days to weeks); high cost | Subjective quality grading, golden dataset creation, model alignment calibration | Subject to annotator fatigue and rating inconsistency; difficult to scale |
+| **Autoraters** | Fast (seconds); low cost | High-volume offline runs, comparative baselines sweeps, production drift monitoring | Vulnerable to position, verbosity, and self-preference biases, requires human calibration |
+
+### Read deterministic metrics
+
+In this lesson, you'll learn how to evaluate generative and agentic systems using deterministic metrics. These automated checks run programmatically or gather data that is already available.
+
+You'll start by exploring how operational telemetry like latency, cost, and tool invocation counts fits into evaluation. Next, you'll learn how to verify structured outputs with deterministic correctness checks. You'll also examine why similarity metrics fall into the single ground truth trap. Finally, you'll weigh the real-world trade-offs of these fast, repeatable methods.
+
+#### Operational telemetry
+
+Operational telemetry metrics capture how a generative or agentic system behaves at runtime. They track execution traits and performance rather than output quality or correctness.
+
+These metrics cost little to gather and provide instant feedback, making them your first line of defense during automated testing and live monitoring. They also highlight essential resource constraints that you must weigh against output quality when designing a solid evaluation strategy.
+
+The main categories of operational telemetry metrics unique to generative and agentic systems include:
+
+**1. Latency**
+
+This measures the total time elapsed during execution. For systems that stream responses, such as chat interfaces, you need to track two distinct phases:
+
+* **Time to First Token (TTFT):** The time between a user submitting a query and the model streaming its very first token. TTFT directly shapes how fast and responsive your app feels to the user.
+* **Time to Last Token (TTLT):** The full duration until the system completes its entire response, measuring overall processing speed. In multi-step agentic setups, latency stacks up across sequential calls. Because of this compounding delay, you should monitor TTFT and TTLT at both the individual component level and across the end-to-end system.
+
+**2. Cost**
+
+This tracks the monetary expense of running your system. You need to monitor costs at both the overall system level and across individual components, including tool calls, routing decisions, and vector database searches.
+
+For multimodal systems, track your spend across different media types, such as images, audio, and video, because pricing models vary significantly by modality. Remember to account for external dependencies, too. Database read and write operations, as well as third-party application programming interfaces (APIs), add non-model costs that directly affect your total budget.
+
+**3. Token count**
+
+The volume of input (prompt) and output (completion) tokens. Track token counts to identify token bloat and monitor context usage.
+Tool use and integration telemetry
+
+Quantitative metrics track how your agent talks to external tools and APIs, plus how those systems respond. Essential metrics include:
+
+* **Tool invocation count and depth:** The total number of tool calls made per user turn. A sudden spike often reveals an agent trapped in a loop, querying an external tool repeatedly without ever returning an answer.
+* **Tool success and failure rates:** The proportion of tool calls that return valid data versus those hitting timeouts, validation errors, or runtime crashes.
+* **Downstream service latency and status:** Performance data from target systems, such as database query execution times and Hypertext Transfer Protocol (HTTP) status code distributions from external APIs.
+
+#### Conventional telemetry in generative and agentic systems
+
+Standard system-level telemetry, such as central processing unit (CPU) and memory utilization, proves surprisingly valuable when evaluating generative and agentic systems. For instance, executing generated code inside secure sandboxes for multiple concurrent users can spike host CPU loads. That resource exhaustion introduces severe delays that have nothing to do with model performance.
+
+Tracking these traditional metrics helps you make smart architectural trade-offs. Suppose a heavy tool shows up in 98% of requests exceeding the 90th percentile (p90) latency, but only contributes to 1% of successful user tasks. Turning that tool off slashes your response times dramatically while barely touching overall quality.
+
+#### User-interaction and system-specific telemetry
+
+User-interaction telemetry captures how users engage with your system, complementing output quality metrics. 
+
+|||||
+|:--|:--|:--|:--|
+|**Session length**|**Inter-turn latency**|**Modality distribution**|**Geographic and client telemetry**|
+|The number of turn-by-turn interactions occurring within a single session.| The time from receiving a response to the next user query, indicating cognitive load or confusion.| The ratio of text-only queries to multi-modal inputs, such as images or voice queries.| Information about user locations, device types, and network conditions. |  
+
+> [!Note]
+> Different generative and agentic systems will have unique requirements, demanding customized telemetry.
+
+#### Balancing operational telemetry with output quality
+
+Evaluating a generative or agentic system requires balancing output quality with operational feasibility. Even the most accurate system fails if it runs too slowly, costs too much, or proves unreliable in production.
+
+Because of this balance, a complete evaluation plan tracks generative AI telemetry, traditional application performance monitoring (APM) metrics, and output quality side by side. Analyzing these data points together ensures your system remains performant, affordable, and practical for real-world users.
+
+#### Deterministic checks
+
+Deterministic correctness checks evaluate outputs against strict logical, mathematical, or programmatic rules. These tests deliver binary or quantifiable results without subjective ambiguity.
+
+Unlike similarity metrics, these checks never rely on fuzzy semantic overlap. Instead, they verify the output against a single correct "oracle" answer, or validate unambiguous functional compliance. Common examples include exact match comparisons, mathematical range checks, and JavaScript Object Notation (JSON) schema validations.
+
+You can use several deterministic checks depending on your output type and use case:
+
+**1. Exact Match (EM)**
+
+This binary check returns a 1 (pass) if the model output matches the reference target character-for-character, and a 0 (fail) if it differs at all. Teams typically apply it to normalized classification labels after stripping extraneous whitespace and standardizing letter casing.
+
+**2. Absolute error**
+
+This is the difference between generated and target numeric values. For example, calculating a $14.00 refund when the target is $14.50 yields an absolute error of $0.50. You can also measure percentage error or set error thresholds.
+
+**3. Schema compliance**
+
+This check verifies that structured output matches predefined formatting rules. For example, you can confirm a JSON response contains all required keys and correct data types, ensuring a refund object includes refund_amount as a float and eligible as a boolean.
+
+**4. Regex validation**
+
+A check that uses regular expressions to find or block specific patterns. You can use it to verify formatting (like email addresses) or prevent leaks of sensitive data (like credit card numbers).
+
+**5. Heuristic language validation**
+
+This check uses programmatic libraries to verify that output is in the target language. For example, confirming a translation is in Spanish.
+
+**6. Execution and functional correctness**
+
+This check runs generated code inside a secure sandbox to verify that it compiles, executes cleanly, and passes automated unit tests. Instead of comparing text strings, it programmatically validates whether the solution behaves correctly.
+
+Deterministic correctness checks require a single right answer, a known structure, or a testable requirement. They work best for classification, structured data extraction, Structured Query Language (SQL) generation, sandboxed code execution, and math operations.
+
+Conversely, these checks fail on open-ended tasks. If an agent drafts a shipping delay email, thousands of valid variations exist. Without a single target text, exact match metrics become completely useless.
+
+#### Similarity metrics and the single ground truth trap
+
+When a task is open-ended, exact match checks fail because no single response is uniquely correct.
+
+Historically, developers evaluated these open-ended tasks using string similarity metrics. These formulas measure the overlap between generated text and a human-written reference target:
+
+<div class="md-tabs">
+  <input type="radio" name="metrics" id="tab-metrics-1" checked>
+  <label for="tab-metrics-1">BLEU (Bilingual Evaluation Understudy)</label>
+  <input type="radio" name="metrics" id="tab-metrics-2">
+  <label for="tab-metrics-2">ROUGE (Recall-Oriented Understudy)</label>
+  <input type="radio" name="metrics" id="tab-metrics-3">
+  <label for="tab-metrics-3">Meteor</label>
+  <input type="radio" name="metrics" id="tab-metrics-4">
+  <label for="tab-metrics-4">BERTScore</label>
+  <div class="tab-panel">  
+
+This metric calculates the precision of word sequence (n-gram) overlap between the generated text and a reference string. 
+
+While common in machine translation benchmarks, it relies heavily on exact vocabulary, penalizing perfectly valid phrasing that uses different synonyms.
+
+  </div>
+  <div class="tab-panel">  
+
+This metric measures n-gram recall between the generated text and a reference summary. 
+
+It checks how many key phrases from the human reference appear in the model output, making it standard for evaluating summarization tasks.
+
+  </div>
+  <div class="tab-panel">  
+
+This metric evaluates precision and recall while accounting for word stems and matching synonyms. 
+
+Those linguistic checks give it greater flexibility than BLEU, reducing penalties for minor grammatical variations.
+
+  </div>
+  <div class="tab-panel">  
+
+Bidirectional Encoder Representations from Transformers Score (BERTScore) uses contextual token embeddings to measure semantic similarity instead of relying on exact string matches. 
+
+Even with deeper language comprehension, it still relies on a single human reference as its baseline.
+
+  </div>
+</div>
+
+Relying on overlap-based metrics for open-ended outputs falls directly into the single ground truth trap. This trap occurs when you assume that because a human wrote one specific reference text, any deviation from that phrasing is incorrect.
+
+For example, consider a customer support agent generating a chat summary:
+
+* **Reference:** "Customer requested a refund for a damaged shirt. Refund approved."
+* **Output A:** "A shirt was damaged, so the user asked for a refund, which we granted."
+* **Output B:** "Refund approved shirt damaged customer shirt refund shirt."
+
+|||
+|:--|:--|
+|Output A is semantically accurate and helpful. However, because it relies on valid synonyms (such as "user" and "granted" instead of "customer" and "approved"), its BLEU and ROUGE scores remain deceptively low.| Output B is a nonsensical string of disjointed keywords. Yet, because it packs in exact vocabulary from the target reference, its n-gram overlap scores will actually surpass Output A's. Even METEOR, despite its synonym and stem matching, can be misled by this keyword stuffing, ranking the gibberish response above Output A.|
+
+#### The role of human judgment in similarity metrics
+
+Although calculating BLEU or ROUGE is programmatic and deterministic, these metrics rely heavily on human judgment in two key ways:
+
+**Operational telemetry**
+
+* **Best use cases:** Tracking runtime performance, enforcing budget limits, and maintaining latency guardrails.
+* **Key strengths:** Zero additional compute cost, operates in real time, and flags system failures instantly.
+* **Primary weaknesses:** Measures execution only, not output quality or correctness.
+
+**Deterministic correctness**
+
+* **Best use cases:** Classification labels, JSON validation, regex patterns, numeric checks, language detection, and sandboxed code execution.
+* **Key strengths:** Fully automatable, perfectly precise, and provides an objective binary pass/fail.
+* **Primary weaknesses:** Only works for tasks with a single ground truth, rigid schemas, or testable functional specs.
+
+**Similarity**
+
+* **Best use cases:** Machine translation and extractive summarization.
+* **Key strengths:** Standardized, fast, repeatable, and requires no human-in-the-loop during testing.
+* **Primary weaknesses:** Vulnerable to the single ground truth trap, penalizes valid paraphrasing, and requires costly human reference baselines upfront.
+
+Prior to modern generative AI, similarity metrics provided baseline value, but today they are largely outdated. Human annotation effort is far better spent calibrating automated rubrics than crafting single ground-truth references for overlap scoring.
+
+These metrics penalize natural paraphrasing, ignore semantic nuance, and actively reward nonsensical text that stuffs keywords from the reference.
+
+Nevertheless, they retain niche utility for regression testing, baseline sanity checks, and tracking shifts in model behavior over time. While text is the primary focus here, equivalent similarity formulations also exist across other modalities (such as image and audio generation).
+
+#### Trade-offs: Pros and cons of deterministic metrics
+
+Every evaluation methodology involves trade-offs. Designing an effective evaluation strategy requires understanding the precise strengths and limitations of deterministic checks. 
+
+**Strengths**
+
+* **Low cost:** Programmatic checks execute locally on standard CPU compute without additional model API calls. Operational telemetry is collected by default.
+* **High speed:** Tests run in milliseconds, making them ideal for high-throughput automated continuous integration and continuous delivery (CI/CD) pipelines.
+* **Perfect repeatability:** Purely mathematical or programmatic logic guarantees identical results across runs with zero non-deterministic drift.
+
+**Weaknesses**
+
+* **Superficiality:** They cannot measure subjective or cognitive qualities like tone, reasoning depth, helpfulness, safety, or factual truth. Telemetry reflects system efficiency, not output quality.
+* **Rigidity:** String matching is fragile. Trivial variations in whitespace, punctuation, or phrasing trigger false negatives on perfectly accurate answers.
+
+| **Metric category** | **Best use cases** | **Key strengths** | **Primary weaknesses** |
+| :--- | :--- | :--- | :--- |
+| Operational telemetry | Tracking operational performance, setting budget and latency guardrails | Runs in real-time, free to compute, alerts on system issues instantly | Measures operations, not output quality. |
+| Deterministic correctness | Classification labels, JSON (JavaScript Object Notation) validation, regex patterns, numeric checks, language detection, code execution | Easy to automate, 100% precise, provides binary pass/fail | Limited to tasks with a single correct answer, rigid formats, or clear functional requirements |
+| Similarity | Machine translation, extractive summarization | Standardized, repeatable, fast, requires human references | Suffers from the single-ground-truth trap, penalizes valid paraphrasing, requires upfront human calibration |
+
+### Discover human computation
+
+In this lesson, you will learn how to apply systematic human computation to generative and agentic systems. These methodologies employ human judgment to construct robust evaluation datasets and score model outputs.
+
+You'll compare vibe testing with systematic evaluation, distinguish generation tasks from rating tasks, and examine how to source annotators and route work. Finally, you'll contrast absolute ratings with relative comparisons, analyze operational trade-offs, and measure inter-annotator agreement.
+
+#### Vibes versus systematic human computation
+
+Deterministic checks cannot reliably score open-ended generative or agentic outputs. Developers often compensate with informal evaluations called "vibe testing": manually submitting prompts, reading responses, and deciding whether they look acceptable.
+
+While vibe testing works for early prototyping, it fails in production:
+
+* **Subjective:** Individual evaluators apply inconsistent personal standards.
+* **Non-reproducible:** Lacks documentation, standard criteria, and statistical rigor.
+* **Vulnerable to regressions:** A prompt change that fixes one case may silently break ten others.
+
+Moving from vibe testing to systematic human computation replaces intuition with structured protocols: formal guidelines, standardized rating formats, and statistical agreement controls.
+
+> [!Note]
+> **Human computation** is distinct from **Human-in-the-Loop (HITL)**. HITL is a system design pattern where humans intervene in active runs of a deployed system. Human computation, conversely, is an offline evaluation and data collection practice.
+
+#### Generation versus rating tasks
+
+Within human computation, you must distinguish between two primary task types:
+
+1. **Generation Tasks:** Humans replace models to craft ideal reference outputs.
+2. **Rating Tasks:** Humans grade, rate, or compare outputs already generated by the system.
+
+In generation tasks, humans create output data. When discussing the data created by this kind of task, you will encounter several overlapping terms:
+
+<div class="md-tabs">
+  <input type="radio" name="metrics" id="gen-tasks-metrics-1" checked>
+  <label for="gen-tasks-metrics-1">Gold(en) dataset or Gold(en) data</label>
+  <input type="radio" name="metrics" id="gen-tasks-metrics-2">
+  <label for="gen-tasks-metrics-2">Gold(en) Label</label>
+  <input type="radio" name="metrics" id="gen-tasks-metrics-3">
+  <label for="gen-tasks-metrics-3">Validation set or Test set</label>
+  <input type="radio" name="metrics" id="gen-tasks-metrics-4">
+  <label for="gen-tasks-metrics-4">Ground Truth</label>
+  <div class="tab-panel">  
+
+A manually curated collection of representative production inputs paired with validated, high-quality reference outputs, used as an authoritative benchmark for evaluation.
+
+  </div>
+  <div class="tab-panel">  
+
+A single verified, high-quality reference output or target annotation within a golden dataset.
+
+  </div>
+  <div class="tab-panel">  
+
+A high-quality dataset, typically a golden dataset, held out to measure system performance and compute evaluation metrics.
+
+  </div>
+  <div class="tab-panel">  
+
+An umbrella term for any authoritative reference data, including golden labels, golden datasets, and validation sets, used as the target baseline for measuring model accuracy.
+
+  </div>
+</div>
+
+While these terms carry distinct historical definitions in traditional machine learning, they are largely used interchangeably in generative and agentic contexts.
+
+Generation tasks are not limited to final model responses. For complex agentic architectures, human annotators can construct ideal intermediate outputs, such as specific tool parameters and function calls, or author complete step-by-step reasoning trajectories from start to finish.
+
+#### Selecting annotators and distributing work
+
+The quality of human computation depends on who produces the data. You usually choose between general annotators and Subject Matter Expert (SME) annotators.
+
+|||
+|:--|:--|
+|Subject Matter Expert (SME) annotators are professionals with deep domain knowledge, like doctors, lawyers, or programmers. They are mandatory for specialized domains where the risk of incorrectness is high. They ensure high evaluation fidelity but are expensive and hard to find.| General annotators are typical users or crowdsourced workers without specialized domain training. They are ideal for common tasks like formatting checks and basic tone assessment. They are widely available, scale quickly, and cost less.|
+
+Annotators are also called:
+
+* Raters
+* Labelers
+* Taggers
+* Human computation specialists
+
+Once you select your annotators, you must assign them work. The most basic plan is having every data point generated or rated once. However, relying on a single annotator per data point often results in low data quality.
+
+
+Instead, you should employ these structured work distribution strategies:
+
+<div class="md-tabs">
+  <input type="radio" name="distro-strategy" id="gen-tasks-distro-strategy-1" checked>
+  <label for="gen-tasks-distro-strategy-1">Duplicate Work</label>
+  <input type="radio" name="distro-strategy" id="gen-tasks-distro-strategy-2">
+  <label for="gen-tasks-distro-strategy-2">Peer Auditing</label>
+  <div class="tab-panel">  
+
+Assign multiple annotators to generate or rate the same data. 
+
+This practice helps you:
+
+* Assess annotator quality.
+* Improve task instructions.
+* Create higher-quality datasets.
+
+  </div>
+  <div class="tab-panel">  
+
+Design workflows where experienced annotators review the work of other annotators.
+
+While this approach helps monitor annotator quality, it provides fewer benefits than duplicate work for improving task instructions or overall data quality.
+
+  </div>
+</div>
+
+
+#### Human rating tasks formats
+
+To get consistent results, you must choose the right format for your rating task. Different formats serve different evaluation goals.
+
+You can design human rating tasks using five primary formats: 
+
+**Rating and absolute scoring**
+
+Annotators assess a single output on a numeric scale, such as a scale from 1 to 5. They can also use a binary thumbs up or down scale. For example, rating response helpfulness or checking for safety violations.
+
+**Relative comparison**
+
+Side-by-Side (SxS) comparisons or ranking. For example, comparing two different summaries of a legal document to choose the better one.
+
+**Error categorization and span highlighting**
+
+Annotators select specific text spans and classify the issues. For example, highlighting a hallucinated fact in a biography and categorizing it as an "unsupported claim."
+
+**Critique and open-ended feedback**
+
+Annotators write qualitative text feedback. For example, writing a short summary explaining why a generated product description feels artificial.
+
+**Correction and post-editing**
+
+Annotators directly edit and fix the generated output. For example, correcting incorrect facts or styling in a draft support email. This measures the human correction rate while bootstrapping new gold datasets.
+
+Absolute rating (scales) and relative comparison (Side-by-Side) are the most popular formats. They generate structured data that is easy to analyze.
+
+Other task formats offer richer quality information but much of that data is unstructured and qualitative.
+
+However, both of these popular formats have distinct pros and cons:
+
+#### Absolute ratings
+
+<div class="md-tabs">
+  <input type="radio" name="absolute-ratings" id="gen-tasks-absolute-ratings-1" checked>
+  <label for="gen-tasks-absolute-ratings-1">Advantages</label>
+  <input type="radio" name="absolute-ratings" id="gen-tasks-absolute-ratings-2">
+  <label for="gen-tasks-absolute-ratings-2">Challenges</label>
+  <div class="tab-panel">  
+
+**Measures absolute quality:** You learn if an output is actually good or bad, not just better than an alternative.
+
+**Reusable data:** Absolute ratings remain stable over time. You have more options in how to use the data to train or calibrate future systems.
+
+**No dependencies:** You can evaluate a single version of your system in isolation.
+
+  </div>
+  <div class="tab-panel">  
+
+**High cognitive load:** Annotators find it mentally taxing to map subjective quality to precise numbers.
+
+**Low agreement:** Annotators sometimes apply numeric scales inconsistently. One annotator might rate a response as a 4, while another rates it as a 2. To prevent this drift, you must build objective rubrics with clear instructions.
+
+  </div>
+</div>
+
+#### Relative comparisons
+
+<div class="md-tabs">
+  <input type="radio" name="relative-comparisons" id="gen-tasks-relative-comparisons-1" checked>
+  <label for="gen-tasks-relative-comparisons-1">Advantages</label>
+  <input type="radio" name="relative-comparisons" id="gen-tasks-relative-comparisons-2">
+  <label for="gen-tasks-relative-comparisons-2">Challenges</label>
+  <div class="tab-panel">  
+  
+**Low cognitive load:** Deciding which of two outputs is better is fast and intuitive for human annotators.
+
+**High agreement:** Annotators often agree on relative preference more consistently than on absolute quality.
+
+  </div>
+  <div class="tab-panel">  
+
+**No absolute quality:** A response can win a comparison but still be incorrect or unsafe. Conversely, a response can lose a comparison while remaining perfectly good.
+
+**High version dependency:** You cannot use relative comparisons on your initial build because you have only one version.
+
+**Transient data:** Preference data offers fewer options for reuse because it is bound to the specific models evaluated. You rate the systems rather than the generated data itself.
+
+**Indeterminate parity:** When comparisons result in a tie, you cannot determine system quality. Both systems could be excellent, mediocre, or poor, which risks providing no actionable insights.
+
+  </div>
+</div>
+
+
+#### Human computation task management and trade-offs
+
+Managing human computation is a complex discipline. You must handle hiring, onboarding, instruction tuning, and evaluation tooling. You also need to manage annotator fatigue, which leads to inattentive labeling and poor data quality.
+
+**Best practices for collecting data**
+
+* Keep evaluation sessions under one hour. 
+* Provide clear, tested guidelines. 
+* Explore social sciences survey design to learn established methods for collecting human data.
+
+Before committing to human computation, you must weigh its trade-offs:
+
+<div class="md-tabs">
+  <input type="radio" name="trade-offs" id="gen-tasks-trade-offs-1" checked>
+  <label for="gen-tasks-trade-offs-1">Strengths</label>
+  <input type="radio" name="trade-offs" id="gen-tasks-trade-offs-2">
+  <label for="gen-tasks-trade-offs-2">Weaknesses</label>
+  <div class="tab-panel">  
+
+**Irreplaceable quality baseline:** Properly collected human data provides an irreplaceable gold standard for evaluating generative and agentic systems.
+
+**Nuanced understanding:** Human annotators grasp meaning, intent, context, humor, and sarcasm more effectively than generative models. They can also refine task instructions, suggest creative approaches, and flag issues with rating rubrics.
+
+**De-risking scaled evaluation:** Human-annotated datasets help calibrate and audit autoraters, or generative AI judges. This calibration ensures that autoraters do not drift or create false agreements.
+
+**Flexible subjective judgment with complete human context:** Humans excel at assessing nuanced, subjective dimensions such as safety, helpfulness, and brand alignment across diverse cultural contexts.
+
+  </div>
+  <div class="tab-panel">  
+
+**High cost:** Human annotation is the most expensive way to evaluate a system.
+
+**High latency:** Annotation can take days or weeks, making it too slow for rapid development loops.
+
+**Subjectivity:** Human opinions vary, causing rating inconsistency.
+
+  </div>
+</div>
+
+To address human annotator subjectivity, you must measure agreement.
+
+This is a complex discipline itself. Seemingly simple metrics, like "percent agreement," are misleading because they do not account for random agreement by chance.
+
+> [!Note]
+> If you find yourself managing large human computation efforts, it's worth investigating agreement metrics like Cohen's Kappa (popular) and Krippendorff's Alpha (gold standard).
+
+Ultimately, human computation serves a dual role, namely, it is: 
+
+* A critical validation gateway for production, and
+* The primary tool for calibrating autoraters both initially and on an ongoing basis.
+
+### Scale with autoraters (LLM-as-a-judge)
+
+In this lesson, you learn how to scale your evaluation pipelines by using autoraters. Autoraters are automated systems that use foundation models to rate outputs against structured rubrics.  
+
+While human annotators remain the gold standard, evaluating at scale requires automation. Autoraters execute continuously at near-zero marginal cost, enabling rapid iteration and continuous monitoring. However, you cannot deploy them right out of the box. In this lesson, you'll learn when autoraters are appropriate, review potential issues with autoraters, and understand how to use autoraters effectively.
+
+#### Autorater basics
+
+Human annotation is the gold standard for evaluating generative and agentic systems, but it is slow, expensive, and difficult to scale.
+
+Autoraters solve this scaling problem by automating the evaluation process. An autorater is an evaluation system that uses a generative model to rate other outputs. Industry resources might refer to this concept as "LLM-as-a-judge" or a "judge model". This course uses the general term "autorater".
+
+Autoraters evaluate outputs by following a structured rubric, acting as automated evaluators.
+
+This approach provides several major advantages compared to human annotation:
+
+<div class="md-tabs">
+  <input type="radio" name="auto-raters" id="gen-tasks-auto-raters-1" checked>
+  <label for="gen-tasks-auto-raters-1">Low Strengths</label>
+  <input type="radio" name="auto-raters" id="gen-tasks-auto-raters-2">
+  <label for="gen-tasks-auto-raters-2">High Speed</label>
+  <input type="radio" name="auto-raters" id="gen-tasks-auto-raters-3">
+  <label for="gen-tasks-auto-raters-3">Infinite Scale</label>
+  <div class="tab-panel">  
+
+Autoraters reduce rating costs compared to human annotators. Cost reductions of 95% or more are common.
+
+  </div>
+  <div class="tab-panel">  
+
+Outputs that would take humans minutes to rate take autoraters seconds.
+
+  </div>
+  <div class="tab-panel">  
+
+You do not have to grow and shrink an annotator workforce to handle fluctuations in evaluation volume.
+
+  </div>
+</div>
+
+However, autoraters are not a risk-free evaluation shortcut. To use them successfully, you must establish two key prerequisites:
+
+
+    Clear, objective rubrics: You must provide the autorater with clear, objective instructions that define how to rate each quality dimension.
+    Human calibration: You must calibrate your autorater against a human judgement. This ensures the autorater matches human ratings.
+
+
+Note you should always run autoraters with the default generation settings for a model, especially temperature.
+
+
+Counterintuitively, research has shown setting temperature = 0 makes autoraters less likely to match human judgment.
+
+
+When to use autoraters (and when not to)
+
+Because autoraters are easy to spin up, developers sometimes overuse them. View autoraters as a useful option, not a requirement.  
+How to choose an evaluation method
+
+When you need to evaluate output quality, use these decision steps to determine the right evaluation approach: 
+
+
+1. Have you exhausted all meaningful deterministic checks? (Examples: exact match, JavaScript Object Notation (JSON) schema, or math regex) 
+
+    No: [Use more Deterministic Checks] 
+    Yes: Proceed to step 2.
+
+2. Is this for monitoring over a long period in a live, online production environment? 
+
+    Yes: [Use Autorater] 
+    No: Proceed to step 3.
+
+3. Does the scale of data to rate necessitate the rubric creation and calibration effort? 
+
+    No: [Use One-time Evaluation] 
+    Yes: Proceed to step 4.
+
+4. Can you afford human annotation at the scale needed? 
+
+    No: [Use Autorater] 
+    Yes: Proceed to step 5.
+
+5. Will humans be able to rate the scale of data you need in a reasonable amount of time? 
+
+    Yes: [Use Human Computation] 
+    No: [Use Autorater]
+
+
+You should deploy an autorater when you cannot use deterministic checks, and one of the following scenarios applies:
+Click each flipcard to reveal content
+
+Conversely, avoid the use of autoraters for simple, deterministic tasks. This is an anti-pattern. 
+
+For example:
+
+
+    Checking if a response is valid JSON.
+    Verifying mathematical equations or interest rate calculations.
+    Extracting simple dates, names, or values that fit regex patterns.
+
+
+Always exhaust all meaningful deterministic checks first. If a programmatic check can verify output correctness, do not pay the cost or accept the shortcomings of an autorater.
+
+
+Autorater biases
+
+Autoraters are vulnerable to systematic biases. Because autoraters do not truly comprehend meaning, irrelevant patterns can sway their ratings.  
+
+
+To build reliable autoraters, you must mitigate these biases using active system design patterns:
+Click each tab to reveal content
+Position swapping
+Verbosity penalties
+Self-preference bias
+
+Randomize the order of responses, run the evaluation multiple times, and include position in your evaluation analysis.
+Calibrating autoraters against human baselines
+
+Never deploy an autorater without verifying that its ratings agree with human annotator ratings. Calibration is the process of aligning autorater ratings with human ratings.  
+
+
+Before you calibrate an autorater, your human annotators must achieve strong agreement on the rubric. If humans cannot agree on interpreting and applying criteria, an autorater will also fail. Bringing an unvalidated rubric to an autorater produces inconsistent and unusable ratings.
+
+
+Calibration is an ongoing process rather than a one-time setup. The process often reveals specific dimensions where an autorater struggles to match human judgment. Adjust your evaluation plan based on these limits to define what the autorater grades reliably. In some cases, you may need to iteratively improve or hill-climb the autorater.  
+
+
+To calibrate an autorater, you must follow a systematic workflow:
+Click each arrow to reveal content
+1. Select a dataset
+
+Compile a dataset of representative inputs and outputs.
+2. Achieve human agreement on the rating rubric
+
+Have human annotators rate the baseline dataset using your rubric. Verify they have high agreement before proceeding; if humans cannot agree on ratings, refine the rubric.
+3. Run the autorater
+
+Have the autorater rate the same baseline dataset using the rubric.
+4. Measure alignment
+
+Compare the autorater's ratings with the human consensus ratings to determine where the autorater's ratings agree or disagree with human ratings.
+5. Adjust evaluation plans and/or hill climb the autorater
+
+Update your evaluation plan to assign the autorater only the tasks it grades reliably. In some cases, it can be useful to hill climb the autorater to better match human ratings.
+
+Sometimes following these best practices is impractical. In those cases, you should carefully consider how you'll use the autorater.
+Measuring rubric consistency (agreement)
+
+When following human calibration best practices is impractical, you can run a self-consistency test on the autorater itself.  
+
+
+    Run the autorater 5 to 10 times on the same (representative) dataset using the same rubric.
+    If ratings remain consistent, you might safely use the autorater with the rubric, though you should still perform some human calibration.
+    If ratings vary, avoid using the autorater with the rubric. Inconsistent ratings are useless for comparisons and prevent meaningful calibration.  
+    Review cases where the autorater disagreed with itself, and update your rubric to help achieve rating consistency. 
+
+
+Note that "consistency" for a rubric does not necessarily mean ratings match exactly all of the time.
+
+
+As mentioned previously, autoraters do not work well with temperature=0. For this self-consistency technique specifically, setting temperature=0 forces more predictable output, rendering the technique essentially useless.
+
+
+Trade-offs: Pros and cons of autoraters
+
+Scaling your evaluation workflow with autoraters requires balancing significant operational benefits against several key practical limitations. You must design your evaluation plan to leverage their core strengths while actively managing their inherent weaknesses.
+Click each tab to reveal content
+Advantages
+Challenges
+
+    Low latency: Ratings return in seconds rather than days, which enables rapid iteration during development. This speed is especially useful during hill climbing, where you see the impact of changes almost immediately.
+    Low cost at scale: The marginal cost of a model API call is near zero compared to human annotation. This efficiency lets you evaluate large volumes of data that might otherwise be cost prohibitive.
+    Tireless, repeatable execution: Autoraters do not suffer from fatigue, cognitive overload, or task weariness. They also eliminate the need for onboarding, scheduling, and managing a human workforce.
+
+
+Ultimately, autoraters scale your evaluation pipeline, but they do not replace human annotators entirely. Humans calibrate the autorater, and the autorater scales.
+
+
+
