@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="./tabs.css">
 
-# Evaluate Agents on Gemini platform
+# Evaluate Agents with Gemini
 
 In this course, you will learn to evaluate, diagnose, and optimize AI agents on the Gemini platform. You begin where most teams begin: the agent runs, but you have no eval cases, no test data, and no production traffic to grade it with. From there you follow the Quality Flywheel, the evaluate-analyze-optimize loop at the center of the platform. You instrument the agent so it emits the telemetry the platform reads, generate eval cases by simulation, choose the metrics that grade them, run offline evaluations, monitor live traffic and alert on quality drift, then cluster failures and optimize. A final module covers build-time evaluation with the Agent Development Kit (ADK) in Gemini platform, which runs on your machine before you deploy.
 
@@ -408,7 +408,7 @@ A metric you register once applies to both offline evaluations and online monito
 
 To create a variant of an existing metric, use More options > Duplicate and edit the copy, rather than changing a metric that other runs may depend on.
 
-### Run offline evaluations and analyze the results
+## Run offline evaluations and analyze the results
 
 This module shows how to score historical data in bulk, run an ad-hoc check on a single conversation, and read the results without being overwhelmed by data. By now you have eval cases, traces, and a set of metrics; this is where you turn them into scores and act on them. You work with the course's running example, the Google Cloud Support agent.
 
@@ -613,48 +613,275 @@ The tab shows the per-metric scores and the rationale for that specific conversa
 
 ### Alert on quality drift
 
-# << -- continue from here -- >>
 A trend chart only helps if someone’s looking at it, so you turn a drifting score into an automatic alert. In this lesson, you’ll learn how to create a quality alert, and how to wire one to a notification channel.
 
-Choose how you create a quality alert
+#### Choose how you create a quality alert
 
-Quality alerts (opens in a new tab)offer three paths to create one, and the right one depends on whether you want broad guardrails, targeted control, or version-controlled policy.
+[Quality alerts](https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/quality-alerts) offer three paths to create one, and the right one depends on whether you want broad guardrails, targeted control, or version-controlled policy.
 
-Click each flashcard to learn more.
+* **Broad Coverage:** For broad coverage, open the Deployments dashboard's Evaluation subsection and use Recommended Alerts to enable Online Monitor - Low evaluation score across all active monitors.
+* **Targeted Control:** For targeted control, open a single monitor's More options > Create alerting policy, which offers one template per metric on that monitor.
+* **Version-controlled Policy:** For version-controlled policy, define the alert as code with the gcloud CLI or the Cloud Monitoring API.
 
+|||
+|:--|:--|
+|![Data Pattern](images/data-new-pattern.png)| A common pattern is to start with Recommended Alerts for a baseline, then add a per-monitor policy on the task-success metric where you need tighter control.|
 
-Click to flip
-Broad coverage
-
-
-
-Click to flip
-Targeted control
-
-
-
-Click to flip
-Version-controlled policy
-
-
-
-
-A common pattern is to start with Recommended Alerts for a baseline, then add a per-monitor policy on the task-success metric where you need tighter control.
-
-Configure an alert that fires on real drift
+### Configure an alert that fires on real drift
 
 You wire an alert by picking an alerting-policy template, from either the Recommended Alerts modal or a per-monitor Create alerting policy flow, then attaching Notification Channels so it reaches Slack, email, or Pub/Sub. 
 
 If you leave Use notification channels unchecked, the policy still records incidents you can review on the Monitoring > Alerting page, but it pages no one. Each incident carries the originating monitor's labels, so you can trace an alert back to the conversations that caused the drift and read them in the per-trace view.
 
+![Selecting per-metric alerting policy templates and attaching a notification channel.](images/M6_L3_configure-alert.png)
 
-
-Selecting per-metric alerting policy templates and attaching a notification channel.
-
-
-
-Once created, the policy appears under Cloud Monitoring > Alerting, where you can enable, disable, or edit it.
+![Once created, the policy appears under Cloud Monitoring > Alerting, where you can enable, disable, or edit it.](images/M6_L3_alert-policy-created.png)
 
 Together, these pieces make production quality observable. A monitor scores live traffic, the dashboard and per-trace views show where quality moves, and an alerting policy pages you when a score drifts. What this module does not cover is what to do once an alert fires.
 
 That is the next Module, where you cluster the failures behind a drop, backtrack them to the turn that caused them, and close the loop with a verified fix.
+
+## Diagnose, optimize, and close the Quality Flywheel
+
+This module shows how to turn a set of failing eval cases into a verified fix, and how every feature from the course assembles into the Quality Flywheel. 
+
+By now you have generated cases, defined metrics, run evaluations, and monitored production, so you have collected failures. What you do not yet have is a way to find the pattern behind them and act on it. The last lesson assembles the reference architecture so you can plan one flywheel lap on your own agent.
+
+### Cluster and triage failures with Automatic Loss Analysis
+
+Automatic Loss Analysis analyzes the pass or fail signals from rubric-based metrics, classifies failures into predefined loss patterns, and groups them into semantic clusters. This tells you not just that the agent failed, but shows how many types of issues there are and which ones are more frequent.
+||
+|:--|
+|<center><image src="images/cluster.png" width="50" height="50"/></center>|
+| A cluster is the unit you act on: each one is a recurring way the agent fails, so you fix a root cause once instead of triaging individual issues one at a time.|
+
+You do not run this as a separate step in the console. Automatic Loss Analysis runs as part of the evaluation, and you read its output in the Failure Clusters section of a completed run's report.
+
+Each cluster carries a category, a loss pattern, example scenarios, and a rationale for why the grouped cases failed. Clusters appear only when the run detects a recurring pattern, so a clean run shows none. From the SDK, you can also generate them on demand with `client.evals.generate_loss_clusters`, where they are called loss clusters.
+
+![The Failure Clusters section groups failures semantically and labels each with a category and loss pattern.](images/M7_L1_failure-clusters.png)
+
+> [!Note]
+> Start from a cluster's category. It already classifies the failure, for example as an Instruction Following or Tool Calling issue, before you open a single case.
+
+#### Backtrack a cluster to the failing turn
+
+A cluster tells you what kind of failure happened; you still have to find where it happened.
+
+1. Move from the summary metrics, through the per-case results, into the trace.
+2. Start at the summary to find the lowest-scoring metric.
+3. Drill into the per-case results to open a failing eval case.
+4. Read its rubric Pass or Fail verdicts and the natural-language rationales beside the trace.
+
+Each failing case keeps its category, so the classification follows you from the cluster down to the individual case. The trace then shows the full conversation and the exact sequence of model inputs, tool calls, and responses, which is where you backtrack to the root turn.
+
+![Failing Cases](images/M7_L1_result-details.png)
+
+> [!Tip] 
+> Start from the lowest-scoring summary metric, not the largest cluster. The weakest metric usually points at the cluster worth fixing first.
+
+### Optimize the agent and verify the fix
+
+In this lesson, you’ll learn where optimization runs on the platform, what it actually changes, and how to prove a fix worked. Once you’ve localized a root cause, you close the loop by refining the agent and grading performance of the new version.
+
+#### Run optimization to refine the agent
+
+|||
+|:--|:--|
+|![Cloud Observability Tools](images/Cloud-observability-tools.png)|Optimization is the fix stage of the loop. The optimization techniques themselves are a broad topic, covered in previous training courses, so this lesson doesn’t re-teach them. Here you apply them. You take the root cause you found in the clusters and apply an optimization(opens in a new tab).<br/><br/>This typically refines the agent’s system instructions, not its model weights. Then you re-run the same evaluation to confirm it worked. Because the change is to instructions, one targeted refinement can resolve a whole cluster of related failures.|
+
+Optimization has no console launch page. It runs through the SDK and ADK tooling, and the optimizer iteratively refines the agent against your test suite. The console role is limited to identifying the inputs. You open the failing run, and its metrics and test cases are what the optimizer improves against.
+
+> [!Warning]
+>
+> Optimization runs from the SDK and ADK tooling, not a console page. Don’t look for a launch button in the evaluation report. Seed the run from there and launch it programmatically.
+
+#### Verify the fix by re-running the same evaluation
+
+|||
+|:--|:--|
+|![Monitoring](images/monitoring-1.png)|A fix isn’t finished when you change the agent. It’s finished when a re-run confirms it. You verify by re-running the same [offline evaluation](https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/evaluate-offline) and issue clustering over the seeded suite. Then you compare before and after. You reopen the report and confirm the targeted issue cluster shrinks or disappears while the task-success metric rises.|
+
+Run the optimized agent against the same suite, not a fresh one, so before-and-after scores are directly comparable. Track all metrics together. A fix can lift one score while it quietly degrades another, and a single re-run on the shared suite is what makes that trade-off visible.
+
+Improvement is not guaranteed on every Quality Flywheel Lap. This evaluate-and-optimize loop is a form of hill climbing, so a refinement can overfit your eval set or stall at a local peak. Treat each lap as a hypothesis the re-run has to confirm, and rely on the held suite to catch a change that looks better but isn’t. The dedicated hill climbing course covers these dynamics in depth.
+
+![One Quality Flywheel Lap. Run an evaluation, identify the failure clusters, optimize, re-run the same evaluation, and verify the improvement. Repeat until the scores hold.](images/M7_L2_fix-verify.png)
+
+> [!Tip] 
+> Re-use the exact suite that seeded optimization for the verification run. A different suite makes the before-and-after comparison meaningless.
+
+### Assemble the reference architecture and plan a Quality Flywheel Lap
+
+This lesson brings the course together. Each feature you used is one stage of the Quality Flywheel. You walk the end-to-end Gemini platform reference architecture, map each stage to the tool you used earlier, and see what makes the chain a flywheel rather than a one-way pipeline. Then you plan one lap on your own agent.
+
+#### Assemble the reference architecture and see how the loop closes
+
+The reference architecture chains every feature from this course into one closed loop. You instrument the agent and capture telemetry, generate cases with scenario generation and the User Simulator, define metrics in the Metric Registry, and run offline evaluations. You then monitor live traffic and alert on drift, cluster failures with Automatic Loss Analysis, and optimize.
+
+What makes this a flywheel rather than a one-way pipeline is the feedback loop: the optimized agent version is added to the Agent Registry and submitted to the next evaluation. Build-time ADK evaluation sits alongside this managed loop: it runs on your machine before deployment, then deploys an agent into this architecture.
+
+![The reference architecture as a flywheel. Each stage is a Gemini platform feature.](images/M7_L3_reference-architectu.png)
+
+#### Plan one Quality Flywheel Lap for your own agent
+
+|||
+|:--|:--|
+|![Quality Flywheel](images/quality-flywheel.png)|A reference architecture pays off only when you run it on a real agent. To plan one lap, map each stage to your own agent: which telemetry you capture, how you generate or collect cases, which metrics you register, how you run the evaluation, where you monitor, and how you cluster and optimize. Decide what "good enough" looks like before you start, so you know when to stop. The loop returns to evaluation, so the verification re-run that confirms your fix belongs to the same lap.|
+
+## Evaluate ADK agents at build time
+
+This module shows how to evaluate an agent during development with the Agent Development Kit (ADK), Google's open-source, code-first framework for building agents, before it ever deploys. Modules 1 through 7 cover the managed side of the Quality Flywheel. ADK ships its own evaluation framework that runs on your machine and in your CI/CD pipeline, so you catch regressions as you code. Because ADK is code-first, you work in code, the CLI, and the local ADK Web UI rather than the console Evaluation page.
+
+This module focuses on the build-time eval capabilities and the local adk web UI; the runnable steps live in the companion lab. You author expected-behavior datasets and check the agent's tool trajectory and response against them, working with the Google Cloud Support agent as a local ADK agent. The two layers connect: a build-time agent later deploys to Agent Runtime and graduates to the same managed evaluation you saw in Modules 5 and 7.
+
+### Author ADK eval datasets
+
+In this lesson, you’ll learn how to capture an agent’s expected behavior as data. You’ll meet test files for fast local checks and evalsets for multi-turn coverage. You’ll also author either one from a real agent session.
+
+#### Test files versus evalsets
+
+ADK stores expected behavior in two file types. They differ in how often you run them.
+
+1. **A Test File:** A **test file** (`*.test.json`) holds a single session and runs as fast as local unit test with no billing, so you use it in the inner development loop.
+2. **An evalset:** An **evalset** (`*.evalset.json`) holds multiple longer multi-turn sessions for integration testing. It runs against the managed [Gen AI evaluation service](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/evaluation-overview), so you use it for broader coverage rather than every committed change.
+
+![Test files are local and fast. Evalsets cover multi-turn sessions and use the Gen AI evaluation service.](images/M8_L1_test-vs-evalset.png)
+
+#### The shared eval-case schema
+
+Both formats share one Pydantic data model. Once you understand its fields, you can edit a case precisely and change the exact part that controls the behavior you’re testing. An eval set holds eval_cases.
+
+* Each EvalCase (eval_id) holds a conversation of one or more Invocations (turns).
+* Each invocation pairs the user_content (the query) with the final_response (the reference answer) and an intermediate_data block whose tool_uses capture the expected tool trajectory.
+
+```json
+"invocation_id": "inv-1",
+"user_content": {"role": "user", "parts": [{"text": "My VM won't start."}]},
+"final_response": {"role": "model", "parts": [{"text": "I've opened a ticket and escalated to compute support."}]},
+"intermediate_data": {"tool_uses": [{"name": "check_status", "args": {"resource": "vm-01"}}]}
+```
+
+![One invocation pairs the query and reference answer with the expected tool trajectory.](images/M8_L1_eval-data-model.png)
+
+> [!Note]
+> These eval-case examples are indicative. The companion lab walks through authoring test files and evalsets in full.
+
+#### Author an eval set in the ADK web UI
+
+You rarely hand-write these files. The fastest way to author one is to capture a real session. Run `adk web` against your agents folder, interact with the agent until it does the right thing, then save that session as an eval case.
+
+```bash
+adk web <your-agents-dir>
+```
+
+In the web UI, open the `Eval` tab, create or select an eval set, and click `Add current session` to turn the conversation you just had into an eval case. From there you can edit the saved case to tighten the reference answer or the expected tool trajectory.
+
+![Capture a working session in the Eval tab, then save it as an eval case. Here a support conversation becomes the case VM_instance_wont_start.](images/M8_L1_adk-web-eval.png)
+
+### Run evals and read the criteria
+
+In this lesson, you’ll learn the three ways to run an ADK eval, the two local reference metrics that decide pass or fail, and how thresholds are set in a config file.
+
+#### Three ways to run an eval
+
+The same eval data runs from three entry points, each suited to a different situation.
+
+1. The adk web UI is for interactive debugging.
+2. The adk eval CLI is for scripted and CI runs.
+3. The pytest entry point folds evaluation into your test suite.
+
+```bash
+adk eval path/to/support_agent path/to/support.evalset.json --config_file_path=test_config.json
+```
+
+```python
+from google.adk.evaluation.agent_evaluator import AgentEvaluator
+
+await AgentEvaluator.evaluate(
+    agent_module="support_agent",
+    eval_dataset_file_path_or_dir="tests/support.test.json",
+)
+```
+
+> [!Note]
+> These commands and the config in this lesson are indicative. The companion lab runs ADK evals step by step.
+
+![The web UI, the CLI, and pytest all drive the same eval engine and the same criteria.](images/M8_L2_run-surfaces.png)
+
+![A completed run reports pass or fail per case, with each metric’s score shown against its threshold. The 0.70 Response Match threshold shown here was set for this run. The default is 0.8.](images/M8_L2_eval-results.png)
+
+#### The two local reference metrics
+
+Two metrics run entirely on your machine with no billing, so the inner loop stays fast. Together they answer “did the agent take the right steps and say roughly the right thing.”
+
+**`tool_trajectory_avg_score`**
+
+Grades the steps. It compares the agent’s actual tool calls against the case’s expected tool_uses one step at a time. It matches each call’s tool name and arguments, an exact match by default. It returns 1.0 when every step matches and 0.0 on a mismatch.
+
+**`response_match_score`**
+
+Grades the answer. It compares the agent’s final response to the reference answer with ROUGE-1, the overlap of single words (unigrams) between the two. It returns a score from 0 to 1.
+
+![The Compare view puts expected against actual, the tool trajectory and the final response side by side. That is exactly what the two reference metrics score.](images/M8_L2_eval-compare.png)
+
+> [!Tip] 
+> Both reference metrics ship with defaults, so a run with no config still grades them. tool_trajectory_avg_score defaults to an EXACT match at threshold 1.0, and response_match_score defaults to 0.8. Every other metric’s threshold is something you set explicitly. Don’t assume one exists.
+
+#### Set thresholds in `test_config.json`
+
+A `test_config.json` file maps each metric to a pass threshold, so you decide how strict the run is. The simple form takes a number. The extended form lets you relax the tool-trajectory check from an exact match to an ordered or any-order match.
+
+```json
+{
+  "criteria": {
+    "tool_trajectory_avg_score": {"threshold": 1.0, "match_type": "IN_ORDER"},
+    "response_match_score": 0.8
+  }
+}
+```
+
+Valid match_type values are EXACT, IN_ORDER, and ANY_ORDER. Because model output varies between runs, `AgentEvaluator.evaluate()` also accepts num_runs to repeat each case and average the result. That keeps a nondeterministic agent from failing on a single unlucky run.
+
+![The adk web run dialog sets the same thresholds interactively. The Tool Trajectory and Response Match sliders mirror the test_config.json criteria, with the judge and multi-turn metrics from the next lesson listed alongside.](images/M8_L2_eval-metrics.png)
+
+### LLM-judge metrics and the bridge to managed eval
+
+In this lesson, you’ll learn how to grade semantics and safety with LLM-judge metrics, and how a build-time ADK agent graduates to the managed evaluation from Modules 5 and 7.
+
+#### Grade meaning with LLM-judge metrics
+
+The reference metrics check the exact tool calls and wording. LLM-judge metrics (opens in a new tab)check whether the answer means the right thing. A judge model scores semantic quality, rubric adherence, hallucination, and safety, and a separate family grades whole multi-turn conversations.
+
+| Family | Metrics | Where it runs |
+| :--- | :--- | :--- |
+| Reference | `tool_trajectory_avg_score`, `response_match_score` | On your machine (free) |
+| LLM-judge | `final_response_match_v2`, `rubric_based_final_response_quality_v1`, `rubric_based_tool_use_quality_v1`, `hallucinations_v1` | On your machine, calling a judge model |
+| Multi-turn and safety | `multi_turn_task_success_v1`, `multi_turn_trajectory_quality_v1`, `multi_turn_tool_use_quality_v1`, `safety_v1` | Gen AI evaluation service |
+
+You configure a judge metric with judge_model_options. It names the judge model and how many samples it averages.
+
+```json
+{
+  "criteria": {
+    "final_response_match_v2": {
+      "threshold": 0.8,
+      "judge_model_options": {"judge_model": "gemini-flash-latest", "num_samples": 5}
+    }
+  }
+}
+```
+
+> [!Note] 
+> This judge-metric configuration is indicative. The companion lab covers setting up and running LLM-judge metrics in full.
+
+#### Bridge to managed evaluation
+
+Build-time evaluation and the managed platform work together as one Quality Flywheel. Once the agent passes locally, you deploy it to [Agent Runtime](https://docs.cloud.google.com/gemini-enterprise-agent-platform/agents/quickstart-adk) and evaluate it through the managed client.evals API from Modules 5 and 7. That covers scenario generation, the User Simulator, rubric metrics, online monitors, and issue clustering.
+
+![The same agent passes build-time checks, then graduates to managed evaluation on the platform.](images/M8_L3_build-to-managed.png)
+
+This bridge closes the loop the whole course has been building. You got oriented (Module 1), instrumented the agent (Module 2), generated eval cases (Module 3), defined metrics (Module 4), ran offline evaluations (Module 5), monitored production and alerted on drift (Module 6), and diagnosed, optimized, and verified fixes (Module 7). This module added the build-time half. It catches regressions in ADK before you deploy. Together they form one continuous Quality Flywheel, from a developer’s machine to live production. You now have the map and the tools to run that loop on your own agent.
+
+
+
