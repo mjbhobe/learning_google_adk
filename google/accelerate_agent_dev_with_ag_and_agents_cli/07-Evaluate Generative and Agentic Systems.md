@@ -1,6 +1,6 @@
 <link rel="stylesheet" href="./tabs.css">
 
-# Evaluate Generative and Agentic Systems
+# << WIP >> Evaluate Generative and Agentic Systems 
 
 Deploying reliable generative and agentic systems requires moving beyond traditional software testing and subjective assessments. Because these probabilistic systems introduce unique failure modes, technical teams need structured frameworks to measure quality, enforce guardrails, and tie model behavior directly to business outcomes. This lesson gives engineers and architects practical tools to design, execute, and scale rigorous evaluation pipelines. You will master the full evaluation hierarchy, from fast deterministic checks to calibrated Large Language Model (LLM) autoraters and human-in-the-loop workflows. Learn how to simulate high-fidelity test datasets, trace multi-turn agent trajectories, and establish reliable consistency metrics across runs. By the end of this lesson, you will be prepared to translate organizational Key Performance Indicators (KPIs) into actionable technical benchmarks, calibrate objective rubrics, and maintain a continuous quality flywheel from initial offline experiments through live production monitoring. 
 
@@ -776,24 +776,21 @@ You do not have to grow and shrink an annotator workforce to handle fluctuations
 
 However, autoraters are not a risk-free evaluation shortcut. To use them successfully, you must establish two key prerequisites:
 
+1. Clear, objective rubrics: You must provide the autorater with clear, objective instructions that define how to rate each quality dimension.
+2. Human calibration: You must calibrate your autorater against a human judgement. This ensures the autorater matches human ratings.
 
-    Clear, objective rubrics: You must provide the autorater with clear, objective instructions that define how to rate each quality dimension.
-    Human calibration: You must calibrate your autorater against a human judgement. This ensures the autorater matches human ratings.
+> [!Note]
+> You should always run autoraters with the default generation settings for a model, especially temperature.
+>
+> Counterintuitively, research has shown setting temperature = 0 makes autoraters less likely to match human judgment.
 
-
-Note you should always run autoraters with the default generation settings for a model, especially temperature.
-
-
-Counterintuitively, research has shown setting temperature = 0 makes autoraters less likely to match human judgment.
-
-
-When to use autoraters (and when not to)
+#### When to use autoraters (and when not to)
 
 Because autoraters are easy to spin up, developers sometimes overuse them. View autoraters as a useful option, not a requirement.  
+
 How to choose an evaluation method
 
 When you need to evaluate output quality, use these decision steps to determine the right evaluation approach: 
-
 
 1. Have you exhausted all meaningful deterministic checks? (Examples: exact match, JavaScript Object Notation (JSON) schema, or math regex) 
 
@@ -820,95 +817,285 @@ When you need to evaluate output quality, use these decision steps to determine 
     Yes: [Use Human Computation] 
     No: [Use Autorater]
 
-
 You should deploy an autorater when you cannot use deterministic checks, and one of the following scenarios applies:
-Click each flipcard to reveal content
+
+* **Long-term Production monitoring:** you are monitoring a live, online production environment over a long period of time. You want to monitor for drift and other issues, and you are using autoraters to complement human ratings of production data.
+* **High-volume Evaluation challenges:** the scale of evaluation data to rate necessitates the rubric creation and calibration effort, but you either cannot afford human annotators at the scale needed, or the volume of data is too vast for human annotators to evaluate in a reasonable amount of time.
 
 Conversely, avoid the use of autoraters for simple, deterministic tasks. This is an anti-pattern. 
 
 For example:
 
-
-    Checking if a response is valid JSON.
-    Verifying mathematical equations or interest rate calculations.
-    Extracting simple dates, names, or values that fit regex patterns.
-
+* Checking if a response is valid JSON.
+* Verifying mathematical equations or interest rate calculations.
+* Extracting simple dates, names, or values that fit regex patterns.
 
 Always exhaust all meaningful deterministic checks first. If a programmatic check can verify output correctness, do not pay the cost or accept the shortcomings of an autorater.
 
-
-Autorater biases
+#### Autorater biases
 
 Autoraters are vulnerable to systematic biases. Because autoraters do not truly comprehend meaning, irrelevant patterns can sway their ratings.  
 
-
 To build reliable autoraters, you must mitigate these biases using active system design patterns:
-Click each tab to reveal content
-Position swapping
-Verbosity penalties
-Self-preference bias
+
+<div class="md-tabs">
+  <input type="radio" name="auto-raters-sysdp" id="gen-tasks-auto-raters-sysdp-1" checked>
+  <label for="gen-tasks-auto-raters-sysdp-1">Position Swapping</label>
+  <input type="radio" name="auto-raters-sysdp" id="gen-tasks-auto-raters-sysdp-2">
+  <label for="gen-tasks-auto-raters-sysdp-2">Verbosity Penalties</label>
+  <input type="radio" name="auto-raters-sysdp" id="gen-tasks-auto-raters-sysdp-3">
+  <label for="gen-tasks-auto-raters-sysdp-3">Self-preference bias</label>
+  <div class="tab-panel">  
 
 Randomize the order of responses, run the evaluation multiple times, and include position in your evaluation analysis.
-Calibrating autoraters against human baselines
+
+  </div>
+  <div class="tab-panel">  
+
+Autoraters generally favor longer, wordier responses in relative tasks. An autorater often rates a verbose response higher than a concise response. This preference occurs even when the verbose response contains fluff or critical errors.  
+
+  </div>
+  <div class="tab-panel">  
+
+Autoraters favor outputs generated by their own model family. For example, an autorater using a model from one provider tends to rate outputs from its sibling models higher than competitor outputs.
+
+  </div>
+</div>
+
+#### Calibrating autoraters against human baselines
 
 Never deploy an autorater without verifying that its ratings agree with human annotator ratings. Calibration is the process of aligning autorater ratings with human ratings.  
 
-
 Before you calibrate an autorater, your human annotators must achieve strong agreement on the rubric. If humans cannot agree on interpreting and applying criteria, an autorater will also fail. Bringing an unvalidated rubric to an autorater produces inconsistent and unusable ratings.
-
 
 Calibration is an ongoing process rather than a one-time setup. The process often reveals specific dimensions where an autorater struggles to match human judgment. Adjust your evaluation plan based on these limits to define what the autorater grades reliably. In some cases, you may need to iteratively improve or hill-climb the autorater.  
 
-
 To calibrate an autorater, you must follow a systematic workflow:
-Click each arrow to reveal content
-1. Select a dataset
+
+**1. Select a dataset**
 
 Compile a dataset of representative inputs and outputs.
-2. Achieve human agreement on the rating rubric
+
+**2. Achieve human agreement on the rating rubric**
 
 Have human annotators rate the baseline dataset using your rubric. Verify they have high agreement before proceeding; if humans cannot agree on ratings, refine the rubric.
-3. Run the autorater
+
+**3. Run the autorater**
 
 Have the autorater rate the same baseline dataset using the rubric.
-4. Measure alignment
+
+**4. Measure alignment**
 
 Compare the autorater's ratings with the human consensus ratings to determine where the autorater's ratings agree or disagree with human ratings.
-5. Adjust evaluation plans and/or hill climb the autorater
+
+**5. Adjust evaluation plans and/or hill climb the autorater**
 
 Update your evaluation plan to assign the autorater only the tasks it grades reliably. In some cases, it can be useful to hill climb the autorater to better match human ratings.
 
 Sometimes following these best practices is impractical. In those cases, you should carefully consider how you'll use the autorater.
-Measuring rubric consistency (agreement)
+
+#### Measuring rubric consistency (agreement)
 
 When following human calibration best practices is impractical, you can run a self-consistency test on the autorater itself.  
 
+* Run the autorater 5 to 10 times on the same (representative) dataset using the same rubric.
+* If ratings remain consistent, you might safely use the autorater with the rubric, though you should still perform some human calibration.
+* If ratings vary, avoid using the autorater with the rubric. Inconsistent ratings are useless for comparisons and prevent meaningful calibration.  
+* Review cases where the autorater disagreed with itself, and update your rubric to help achieve rating consistency. 
 
-    Run the autorater 5 to 10 times on the same (representative) dataset using the same rubric.
-    If ratings remain consistent, you might safely use the autorater with the rubric, though you should still perform some human calibration.
-    If ratings vary, avoid using the autorater with the rubric. Inconsistent ratings are useless for comparisons and prevent meaningful calibration.  
-    Review cases where the autorater disagreed with itself, and update your rubric to help achieve rating consistency. 
-
-
-Note that "consistency" for a rubric does not necessarily mean ratings match exactly all of the time.
-
+> [!Note]
+> "consistency" for a rubric does not necessarily mean ratings match exactly all of the time.
 
 As mentioned previously, autoraters do not work well with temperature=0. For this self-consistency technique specifically, setting temperature=0 forces more predictable output, rendering the technique essentially useless.
 
-
-Trade-offs: Pros and cons of autoraters
+#### Trade-offs: Pros and cons of autoraters
 
 Scaling your evaluation workflow with autoraters requires balancing significant operational benefits against several key practical limitations. You must design your evaluation plan to leverage their core strengths while actively managing their inherent weaknesses.
-Click each tab to reveal content
-Advantages
-Challenges
 
-    Low latency: Ratings return in seconds rather than days, which enables rapid iteration during development. This speed is especially useful during hill climbing, where you see the impact of changes almost immediately.
-    Low cost at scale: The marginal cost of a model API call is near zero compared to human annotation. This efficiency lets you evaluate large volumes of data that might otherwise be cost prohibitive.
-    Tireless, repeatable execution: Autoraters do not suffer from fatigue, cognitive overload, or task weariness. They also eliminate the need for onboarding, scheduling, and managing a human workforce.
+<div class="md-tabs">
+  <input type="radio" name="auto-raters-tradeoffs" id="gen-tasks-auto-raters-tradeoffs-1" checked>
+  <label for="gen-tasks-auto-raters-tradeoffs-1">Advantages</label>
+  <input type="radio" name="auto-raters-tradeoffs" id="gen-tasks-auto-raters-tradeoffs-2">
+  <label for="gen-tasks-auto-raters-tradeoffs-2">Disadvantages</label>
+  <div class="tab-panel">  
 
+* **Low latency:** Ratings return in seconds rather than days, which enables rapid iteration during development. This speed is especially useful during hill climbing, where you see the impact of changes almost immediately.
+* **Low cost at scale:** The marginal cost of a model API call is near zero compared to human annotation. This efficiency lets you evaluate large volumes of data that might otherwise be cost prohibitive.
+* **Tireless, repeatable execution:** Autoraters do not suffer from fatigue, cognitive overload, or task weariness. They also eliminate the need for onboarding, scheduling, and managing a human workforce.
+
+  </div>
+  <div class="tab-panel">  
+
+* **Mandatory human calibration:** Autoraters are not reliable out of the box. You need a high-quality rubric and must calibrate autorater evaluations against human ratings.
+* **Vulnerability to systematic biases:** Models lean toward specific positions, verbosity, and their own model families. You must use position swapping, verbosity adjustments, and multi-model panels to mitigate these effects.
+* **Performance drift:** Changing user input patterns can cause an autorater to drift from human baselines over time. You must run periodic human audits to detect and correct this drift.
+* **Lack of true comprehension:** Autoraters match semantic patterns rather than apply genuine logic. Consequently, they struggle to reliably grade deep factual correctness or nuanced semantic accuracy.
+
+  </div>
+</div>
 
 Ultimately, autoraters scale your evaluation pipeline, but they do not replace human annotators entirely. Humans calibrate the autorater, and the autorater scales.
 
+
+### Designing and calibrating rubrics
+
+Evaluating unstructured generative and agentic outputs consistently requires shifting from subjective impressions to rigorous metrics. To evaluate subjective dimensions like tone, completeness, and helpfulness, you need robust evaluation rubrics.
+
+#### Learn the art of rubric design
+
+In this lesson, you'll learn how to design, write, and iteratively refine rubrics to evaluate agentic and generative systems.
+
+Converting subjective impressions into clear, repeatable metrics is a common stumbling block in system development. You'll explore how to write precise operational definitions, balance rubric detail against inflexibility, strengthen rubrics using human agreement, and walk through an iterative rubric improvement example.
+
+#### Rubrics as the foundation of evaluation
+
+When evaluating a generative or agentic system, you must measure quality beyond subjective impressions. Informal reviews help during early prototyping, but they are too inconsistent to guide systemic hill climbing.
+
+To evaluate subjective tasks reliably, you need to establish a rubric. In generative and agentic systems, a rubric is a structured set of guidelines that defines high-quality outputs when many valid variations exist.
+
+Rubrics are the foundation for both human computation and automated evaluation of tasks lacking straightforward ground truth:
+
+* **For human annotaters:** A rubric ensures different people apply the same quality criteria, reducing individual bias
+* **For autoraters:** Generative models cannot judge quality out-of-the-box. An autorater is only as good as the prompt instructions and rubric criteria you feed it.
+
+Without a strong and clear rubric, you cannot trust your evaluation. If your human annotators do not have a shared definition of quality, your autoraters will not either. A weak rubric produces random, unhelpful evaluations. These mislead your analysis, ruin hill climbing, and derail your launch.
+
+#### Moving from vague criteria to operational definitions
+
+| Criterion | Rating 0 (poor) | Rating 1 (good) |
+| :--- | :--- | :--- |
+| Correctness | The answer has errors or mistakes. | The answer seems basically correct and trustworthy. |
+| Length and style | The response is too short or too long. | The response is a good length and flows nicely. |
+| Humanness | Sounds like a robot. | Sounds like a real person wrote it. |
+
+#### Good rubric design practices
+
+<div class="md-tabs">
+  <input type="radio" name="rubric-design-practices" id="gen-tasks-rubric-design-practices-1" checked>
+  <label for="gen-tasks-rubric-design-practices-1">Graduated scales vs binary checks</label>
+  <input type="radio" name="rubric-design-practices" id="gen-tasks-rubric-design-practices-2">
+  <label for="gen-tasks-rubric-design-practices-2">Clear operational definitions vs subjective vibes</label>
+  <input type="radio" name="rubric-design-practices" id="gen-tasks-rubric-design-practices-3">
+  <label for="gen-tasks-rubric-design-practices-3">Concrete anchors vs abstract instructions</label>
+  <div class="tab-panel">  
+
+Avoid simple pass/fail checks. Binary scales are too rigid for subjective tasks like helpfulness or tone. They force annotators to treat a minor typo with the same severity as a dangerous fabrication. Instead, use a graduated scale:
+
+* **Bad design:** A binary pass/fail checkbox for **helpfulness**.
+* **Better design:** A graduated scale with distinct criteria definitions for each intermediate rating level.
+* **Best design:** Customized scale labels for the specific rubric dimension.
+
+  </div>
+  <div class="tab-panel">  
+
+Do not use vague descriptions. Define precisely what constitutes good and bad, and specify what exact information must be present:
+
+* **Bad definition:** "The response should be polite and not sound robotic."
+* **Good definition:** "The response must address the user by name, use active voice, and avoid templates like 'As an AI...'"
+* **Bad definition:** "Ensure the summary is high quality."
+* **Good definition:** "The summary must include the customer's main issue, the transaction date, and the resolution."
+* **Bad definition:** "The response should not be too long or wordy."
+* **Good definition:** "The response must contain fewer than three sentences and repeat no facts."
+
+  </div>
+  <div class="tab-panel">  
+
+Do not leave the scale definitions entirely abstract. Instead, provide actual model output examples for each rating level. These act as reference anchors for annotators, reducing subjective interpretation:
+
+* **Bad design:** Defining rating 5 simply as "Strongly agree" with the statement "The response is excellent and helpful."
+* **Good design:** Defining rating 5 as "The response successfully resolves the user's issue." This is accompanied by a short sample transcript of a model resolving a return request.
+
+  </div>
+</div>
+
+#### Critique challenge: Improving the bad rubric
+
+Review the rubric above again. How would you apply the three design practices to make it actionable and reliable? Consider how you would rewrite the criteria:
+
+* **Decomposing correctness:** How would you break "correctness" into distinct operational dimensions (such as factual accuracy, instruction following, and logical consistency)?
+* **Quantifying length:** What specific thresholds, word counts, or structural indicators would define "too short" or "too long"?
+* **Defining subjective qualities:** How would you operationalize "humanness" or natural tone objectively? What observable patterns or concrete examples would distinguish a rating of 1 from a rating of 5?
+
+#### An improved graduated rubric
+
+Here is a significantly better, graduated version of that rubric:
+
+| Criterion | Rating 1 (poor) | Rating 3 (good) | Rating 5 (excellent) |
+| :--- | :--- | :--- | :--- |
+| Factual accuracy and groundedness | Response contains significant factual errors or fabrications (hallucinations). | Response is mostly accurate but has minor errors or includes outside information. | Response is entirely factually correct and fully grounded in the provided sources. |
+| Completeness | Response is incomplete or misses the main point. | Response is accurate but could be more comprehensive. | Response is factually accurate and complete. |
+| Conciseness and relevance | Response is overly verbose, contains irrelevant information, or is confusingly short. | Response is generally on-topic but could be more concise. | Response is succinct and provides exactly the information needed without being wordy. |
+| Tone and empathy | Tone is inappropriate, dismissive, or unhelpful. | Tone is neutral and professional but lacks any sense of empathy. | Tone is professional, polite, and shows appropriate empathy for the user's situation. |
+
+While this graduated rubric is a major improvement, a closer critique reveals lingering ambiguities:
+
+**Factual accuracy and groundedness (rating 3)**
+
+* What qualifies as "outside information"?
+* Is it irrelevant info, or is correct outside knowledge allowed?
+* What makes a factual error "significant" (in rating 1) versus "minor" (in rating 3)?
+
+**Completeness (rating 1 and rating 3)**
+
+* What is the "main point" of a query (in rating 1)?
+* What makes a response "comprehensive" (in rating 3)?
+
+**Completeness (rating 5)**
+
+The description includes "factually accurate," which duplicates the factual accuracy criterion.
+
+**Conciseness and relevance (rating 1 and 5)**
+
+This criterion munges two separate dimensions: Conciseness and relevance. An output can be verbose but highly relevant, or concise but completely irrelevant. Munging these metrics into a single rating confuses judges.
+
+Can you identify some more?
+
+#### The rubric iteration process
+
+Even a carefully written rubric can be refined. As you iterate, it becomes difficult to judge from theory alone whether you have struck the right balance among length, exhaustiveness, and specificity.
+
+The only reliable way to validate a rubric is through structured, iterative refinement against real model outputs. Do not expect to produce a production-ready rubric on your first draft. Instead, iterate through a structured feedback loop:
+
+**Step 1.** Draft pilot rubric: Write clear operational criteria based on your system goals. 
+
+**Step 2.** Expert annotation: Have a small group of domain expert annotators rate a small number of outputs in isolation. A good rule of thumb is a few hours of work. 
+
+**Step 3.** Analyze disagreements: Identify where annotator ratings diverge.
+
+* If low agreement: Proceed to step 5 to update guidelines and definitions, then repeat the loop by returning to step 2 (Expert annotation). 
+* If high agreement is achieved: Proceed to step 4. 
+
+**Step 4.** Scale up annotation: Expand the annotation process to the full dataset using the finalized rubric. 
+
+**Step 5.** Refine rubric: Disagreements reveal rubric ambiguities. Rewrite vague definitions, insert clarifying examples, and run another test batch. You can engage the domain experts to help with the rewrite.
+
+Rubric iteration requires a deep understanding of system requirements and edge cases. For this reason, the development team, product managers, and subject matter experts (SMEs) must lead the process.
+
+> [!Note]
+> Do not delegate initial rubric design to generic, crowdsourced annotator pools. They lack the context needed to identify and resolve subtle rubric ambiguities.
+
+#### Measuring agreement
+
+To verify that your rubric is objective, you must measure annotator agreement. Ensure you test annotators who did not build the rubric. This naive agreement is the ultimate metric of rubric strength. If different annotators use a rubric and arrive at similar ratings, the rubric is strong.
+
+When you measure agreement, do not rely only on simple percentage agreement.
+
+Percent agreement is highly misleading. It does not account for chance agreement, and it biases outcomes towards the middle of the scale.
+
+Instead, you must consider:
+
+**Disagreement severity**
+
+A rating disagreement of 1 versus 5 is far more severe than a disagreement of 4 versus 5. The agreement analysis you perform must penalize severe deviations much more than small differences.
+
+**Individual annotator biases**
+
+Some annotators favor certain ratings more than others.
+
+**Rating commonality**
+
+Some ratings are much more common than others. This makes percent agreement misleading and hides key annotator differences.
+
+You can also use autorater agreement to help with rubric authoring. See the lesson on human computation for more information on analyzing annotator agreement.
 
 
